@@ -12,6 +12,10 @@ export const stop = position.extend({
 });
 export type Stop = z.infer<typeof stop>;
 
+/** One of the answers of GET /stops/nearby, nearest first. */
+export const nearbyStop = stop.extend({ distanceM: z.number().nonnegative() });
+export type NearbyStop = z.infer<typeof nearbyStop>;
+
 /** A stop as part of one route. */
 export const routeStop = stop.extend({
   /** Metres from the start of the route's shape. */
@@ -22,7 +26,7 @@ export type RouteStop = z.infer<typeof routeStop>;
 const placeName = z.object({ en: z.string().min(1), hi: z.string().min(1) });
 export type PlaceName = z.infer<typeof placeName>;
 
-/** Answer of GET /routes/{id}. The same road is used both ways: see `direction`. */
+/** Answer of GET /routes/{id}; GET /routes lists them all. The same road is used both ways: see `direction`. */
 export const route = z.object({
   id: z.string().min(1),
   code: z.string().min(1),
@@ -39,7 +43,8 @@ export const route = z.object({
 export type Route = z.infer<typeof route>;
 
 /** outbound follows the shape from its first point, inbound comes back. */
-export const direction = z.enum(['outbound', 'inbound']);
+export const DIRECTIONS = ['outbound', 'inbound'] as const;
+export const direction = z.enum(DIRECTIONS);
 export type Direction = z.infer<typeof direction>;
 
 /** 1 is Monday, 7 is Sunday. */
@@ -57,7 +62,7 @@ export const scheduledTrip = z.object({
 });
 export type ScheduledTrip = z.infer<typeof scheduledTrip>;
 
-/** When the timetable brings a bus to one stop. Part of GET /stops/{id}/arrivals. */
+/** When the timetable brings a bus to one stop. */
 export const scheduledArrival = z.object({
   scheduledTripId: z.string().min(1),
   routeId: z.string().min(1),
@@ -65,3 +70,10 @@ export const scheduledArrival = z.object({
   time: z.iso.datetime(),
 });
 export type ScheduledArrival = z.infer<typeof scheduledArrival>;
+
+/** Answer of GET /stops/{id}/arrivals. Phase 5 adds the live buses. */
+export const stopArrivals = z.object({
+  /** The next 24 hours, soonest first. */
+  scheduled: z.array(scheduledArrival),
+});
+export type StopArrivals = z.infer<typeof stopArrivals>;

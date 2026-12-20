@@ -5,7 +5,7 @@ import { fullness } from './events';
 
 /** Body of POST /reports. */
 export const reportBody = z.object({
-  tripId: z.string().min(1),
+  tripId: z.uuid(),
   type: reportType,
   /** Asked only for a crowded bus. */
   fullness: fullness.nullable(),
