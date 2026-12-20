@@ -5,8 +5,9 @@ Live buses for hill routes, powered by the people riding them.
 A rider or conductor shares their location, and everyone waiting further up the road sees the bus
 move, gets an arrival time, and can be alerted before it reaches their stop.
 
-> Early development. Every screen of the mobile app works on mock data, and bus alerts ring as local
-> notifications. The API endpoints and the workers are scaffolded but not built yet.
+> Early development. Sign-in, routes, stops and timetables come from the API. The live buses on the map
+> are still made up by the app, and bus alerts ring as local notifications. The workers are scaffolded
+> but not built yet.
 
 <!-- TODO: demo GIF of the live map. -->
 
@@ -38,9 +39,9 @@ map. Details are in [docs/architecture.md](docs/architecture.md).
 | `apps/api`        | Fastify REST API and the Socket.IO gateway                      |
 | `apps/workers`    | Location, ETA, notify and cleanup jobs                          |
 | `packages/shared` | Zod schemas, types and event names used by the app and the API  |
-| `packages/db`     | Drizzle schema, migrations and seed                             |
+| `packages/db`     | Drizzle schema and migrations                                   |
 | `packages/config` | ESLint, TypeScript and Prettier settings                        |
-| `infra`           | Docker Compose for local databases, and the production images   |
+| `infra`           | Docker Compose, and the one image for the API and the workers   |
 
 ## Setup
 
@@ -49,13 +50,16 @@ You need Node 22, pnpm 10, Docker, and Android Studio with an Android SDK.
 ```sh
 pnpm install
 
-# Databases, on ports 5433 and 6380
-pnpm db:up
-pnpm db:migrate
-
-# API and workers. Set JWT_SECRET in apps/api/.env first.
+# Settings. Then set JWT_SECRET and PHONE_SALT in apps/api/.env.
 cp apps/api/.env.example apps/api/.env
 cp apps/workers/.env.example apps/workers/.env
+
+# PostgreSQL 16 with PostGIS on port 5433, Redis 7 on port 6380
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed   # sample roads and timetables
+
+# API and workers
 pnpm dev
 
 # App. In apps/mobile/.env set EXPO_PUBLIC_API_URL to your computer's address on the Wi-Fi network,
@@ -66,7 +70,29 @@ pnpm mobile    # starts the dev server on later runs
 ```
 
 DevBus uses native modules, so it needs its own development build and does not run in Expo Go.
-Until the real API is connected, the login code is `123456`.
+
+The app needs the API: without it there are no routes to show, apart from those it has saved earlier.
+With the phone on a USB cable, `adb reverse tcp:3000 tcp:3000` and
+`EXPO_PUBLIC_API_URL=http://localhost:3000` work on any network.
+
+No SMS is sent yet. The API writes each login code in its own log (`SMS_PROVIDER=console`). A real
+provider goes into `apps/api/src/sms`.
+
+To run the API and the workers in Docker as well, use `pnpm stack:up` instead of `pnpm dev`, and
+`pnpm stack:down` to stop it all. `GET /health` tells whether the database and Redis answer.
+
+### Your own road
+
+Every `apps/api/seed/<name>.geojson` is a road, with its timetable in `<name>.timetable.json`. The five
+that are there are made up. To use a real one, replace `hamirpur-una.geojson` with a recorded trip and
+run `pnpm db:seed` again:
+
+- One `LineString`, from Hamirpur to Una.
+- A `Point` for each stop, with `id`, `nameEn` and `nameHi`. Keep the `id` of a stop that moves or
+  gets a new name. Stops may be in any order, at most 100 m from the road.
+
+Distances along the road are worked out by PostGIS. Buses use the road both ways, so one file is
+enough for both directions.
 
 ## Checks
 
@@ -77,4 +103,13 @@ pnpm test
 pnpm format:check
 ```
 
-CI runs the same checks on every pull request.
+`pnpm test` skips the tests that need PostgreSQL and Redis unless it is told where they are. Give them
+a database of their own:
+
+```sh
+docker exec devbus-postgres-1 createdb -U devbus devbus_test
+export TEST_DATABASE_URL=postgres://devbus:devbus@localhost:5433/devbus_test
+export TEST_REDIS_URL=redis://localhost:6380/1
+```
+
+CI runs all checks, with both databases, on every pull request.
