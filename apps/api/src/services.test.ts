@@ -1,7 +1,16 @@
 import { fileURLToPath } from 'node:url';
 
 import { migrateDb, schema } from '@devbus/db';
-import { nearbyStop, route as routeSchema, session, stopArrivals } from '@devbus/shared';
+import {
+  joinedTrip,
+  nearbyStop,
+  POINTS_STREAM,
+  route as routeSchema,
+  session,
+  stopArrivals,
+  streamPoint,
+  type UserRole,
+} from '@devbus/shared';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -220,6 +229,130 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       expect(await left(me.sub)).toEqual([0, 0]);
       expect(await left(other.sub)).toEqual([1, 2]);
       expect(answer(await refresh(me.refreshToken))).toBe('401 unauthorized');
+    });
+  });
+
+  describe('sharing a trip', () => {
+    const departure = (time: string) =>
+      stableId(`departure TSA-TSB outbound ${time} ${everyDay.join()}`);
+    const { tripRiders, trips, users } = schema;
+    beforeAll(() => seedRoute(app.db, road, timetable));
+    // The seed script keeps departures that a bus has run.
+    afterAll(async () => void (await app.db.delete(trips)));
+
+    async function rider(role: UserRole = 'rider') {
+      const [user] = await app.db
+        .insert(users)
+        .values({ phoneHash: crypto.randomUUID(), role })
+        .returning({ id: users.id });
+      const id = user?.id ?? '';
+      const authorization = `Bearer ${app.jwt.sign({ sub: id, role })}`;
+      const post = (url: string, payload?: object) =>
+        app.inject({ method: 'POST', url: `/v1${url}`, payload, headers: { authorization } });
+      const join = (body: object) => post('/trips/join', { mode: 'rider', ...body });
+      const joined = async (body: object) => joinedTrip.parse((await join(body)).json()).tripId;
+      const rides = () => app.db.select().from(tripRiders).where(eq(tripRiders.userId, id));
+      return { id, post, join, joined, rides };
+    }
+    const point = (secondsAgo: number) => ({
+      recordedAt: new Date(Date.now() - secondsAgo * 1000).toISOString(),
+      lat: 31.51,
+      lng: 76.5,
+      accuracyM: 12,
+      speed: 9,
+      heading: null,
+      battery: 0.8,
+    });
+    const stream = async () =>
+      (await app.redis.xrange(POINTS_STREAM, '-', '+')).map(([, fields]) =>
+        streamPoint.strict().parse(JSON.parse(fields[1] ?? '')),
+      );
+
+    it('puts riders of the same bus on the same trip, by departure or by trip', async () => {
+      const [a, b] = [await rider(), await rider()];
+      const tripId = await a.joined({ scheduledTripId: departure('08:30') });
+      expect(await b.joined({ scheduledTripId: departure('08:30') })).toBe(tripId);
+      expect(await (await rider()).joined({ tripId })).toBe(tripId);
+      // Again, as after a lost answer.
+      expect(await a.joined({ tripId })).toBe(tripId);
+      expect(await a.rides()).toMatchObject([{ tripId, mode: 'rider', leftAt: null }]);
+    });
+
+    it('leaves the first bus when joining another, and shares again after leaving', async () => {
+      const a = await rider();
+      const first = await a.joined({ scheduledTripId: departure('08:30') });
+      const second = await a.joined({ scheduledTripId: departure('10:00') });
+      const open = async () =>
+        (await a.rides()).filter(({ leftAt }) => !leftAt).map(({ tripId }) => tripId);
+      expect(second).not.toBe(first);
+      expect(await open()).toEqual([second]);
+
+      expect((await a.post(`/trips/${second}/leave`)).statusCode).toBe(204);
+      expect((await a.post(`/trips/${second}/leave`)).statusCode).toBe(204);
+      expect(await open()).toEqual([]);
+      await a.joined({ tripId: second });
+      expect(await open()).toEqual([second]);
+      expect(await a.rides()).toHaveLength(3);
+    });
+
+    it('refuses trips that do not exist or have ended, and riders who say they conduct', async () => {
+      const a = await rider();
+      const status = async (body: object) => (await a.join(body)).statusCode;
+      expect(await status({ tripId: crypto.randomUUID() })).toBe(404);
+      expect(await status({ scheduledTripId: crypto.randomUUID() })).toBe(404);
+      expect(await status({})).toBe(400);
+      expect(await status({ scheduledTripId: departure('08:30'), mode: 'conductor' })).toBe(403);
+
+      const tripId = await a.joined({ scheduledTripId: departure('10:00') });
+      const set = (value: 'completed' | 'scheduled') =>
+        app.db.update(trips).set({ status: value }).where(eq(trips.id, tripId));
+      await set('completed');
+      expect(await status({ tripId })).toBe(404);
+      await set('scheduled');
+
+      const conductor = await rider('conductor');
+      expect((await conductor.join({ tripId, mode: 'conductor' })).statusCode).toBe(200);
+    });
+
+    it('adds each point to the stream once', async () => {
+      const a = await rider();
+      const tripId = await a.joined({ scheduledTripId: departure('08:30') });
+      const [first, second, third] = [point(60), point(40), point(20)];
+      const send = async (points: object[]) =>
+        (await a.post(`/trips/${tripId}/points`, { points })).statusCode;
+      expect(await send([first, second])).toBe(204);
+      expect(await send([first, second, third, third])).toBe(204);
+      expect(await stream()).toEqual(
+        [first, second, third].map((each) => ({ ...each, tripId, userId: a.id })),
+      );
+    });
+
+    it('takes late points after the end, but none from afterwards or from yesterday', async () => {
+      const a = await rider();
+      const tripId = await a.joined({ scheduledTripId: departure('08:30') });
+      await a.post(`/trips/${tripId}/leave`);
+      const points = [point(30), point(-10 * 60), point(25 * 60 * 60)];
+      expect((await a.post(`/trips/${tripId}/points`, { points })).statusCode).toBe(204);
+      expect((await stream()).map(({ recordedAt }) => recordedAt)).toEqual([points[0]?.recordedAt]);
+    });
+
+    it('refuses points from someone who is not on the trip', async () => {
+      const tripId = await (await rider()).joined({ scheduledTripId: departure('08:30') });
+      const stranger = await rider();
+      const response = await stranger.post(`/trips/${tripId}/points`, { points: [point(5)] });
+      expect(response.statusCode).toBe(403);
+      expect(await stream()).toEqual([]);
+    });
+
+    it('limits points for each rider, not for a bus full of them behind one address', async () => {
+      const [a, b] = [await rider(), await rider()];
+      const tripId = await a.joined({ scheduledTripId: departure('08:30') });
+      await b.joined({ tripId });
+      const send = async (who: typeof a) =>
+        (await who.post(`/trips/${tripId}/points`, { points: [point(5)] })).statusCode;
+      for (let n = 0; n < 60; n += 1) expect(await send(a)).toBe(204);
+      expect(await send(a)).toBe(429);
+      expect(await send(b)).toBe(204);
     });
   });
 

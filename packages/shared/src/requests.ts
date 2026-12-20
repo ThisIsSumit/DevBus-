@@ -13,9 +13,16 @@ export const nearbyQuery = z.object({
 });
 export type NearbyQuery = z.infer<typeof nearbyQuery>;
 
-/** Body of POST /trips/join. */
-export const joinBody = z.object({ scheduledTripId: z.uuid(), mode: riderMode });
+/** Body of POST /trips/join: a departure of the timetable, or a trip that is already running. */
+export const joinBody = z.union([
+  z.strictObject({ scheduledTripId: z.uuid(), mode: riderMode }),
+  z.strictObject({ tripId: z.uuid(), mode: riderMode }),
+]);
 export type JoinBody = z.infer<typeof joinBody>;
+
+/** Answer of POST /trips/join. The points go to this trip. */
+export const joinedTrip = z.object({ tripId: z.uuid() });
+export type JoinedTrip = z.infer<typeof joinedTrip>;
 
 const alert = { stopId: z.uuid(), minutesBefore: z.number().int().min(1).max(60) };
 

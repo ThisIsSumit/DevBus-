@@ -1,8 +1,57 @@
-import type { LocationBatch } from '@devbus/shared';
+import { schema } from '@devbus/db';
+import { POINTS_STREAM, type LocationBatch, type StreamPoint } from '@devbus/shared';
+import { and, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 
-import { notBuilt } from '../../errors';
+import { HttpError } from '../../errors';
 
-/** Checks the rider is on the trip, then adds each point to the Redis Stream `points`. */
-export async function addPoints(_userId: string, _tripId: string, _batch: LocationBatch) {
-  return notBuilt();
+const { tripRiders } = schema;
+
+const DAY_S = 24 * 60 * 60;
+/** The phone's clock and ours may differ a little. */
+const CLOCK_MS = 2 * 60_000;
+
+/**
+ * Checks the rider is on the trip, then adds each point to the stream for the location worker. Points
+ * that arrive late, after a stretch without signal, still count if they are from before the end.
+ */
+export async function addPoints(
+  { db, redis }: FastifyInstance,
+  userId: string,
+  tripId: string,
+  { points }: LocationBatch,
+) {
+  const rides = await db
+    .select({ leftAt: tripRiders.leftAt })
+    .from(tripRiders)
+    .where(and(eq(tripRiders.userId, userId), eq(tripRiders.tripId, tripId)));
+  if (rides.length === 0) throw new HttpError('forbidden', 'You are not on this trip');
+
+  const now = Date.now();
+  const left = rides.some(({ leftAt }) => !leftAt)
+    ? now
+    : Math.max(...rides.map(({ leftAt }) => leftAt?.getTime() ?? 0));
+  const inTime = new Map(
+    points
+      .map((point) => [Date.parse(point.recordedAt), point] as const)
+      .filter(([at]) => at > now - DAY_S * 1000 && at <= left + CLOCK_MS),
+  );
+  if (inTime.size === 0) return;
+
+  // A phone sends a batch again when the answer got lost.
+  const seenKey = `seen:${userId}`;
+  const times = [...inTime.keys()];
+  const seen = await redis.smismember(seenKey, ...times);
+  const fresh = times.filter((_, index) => !seen[index]);
+  if (fresh.length === 0) return;
+
+  const adding = redis.multi();
+  for (const at of fresh) {
+    const point: StreamPoint = { ...inTime.get(at)!, tripId, userId };
+    // Nobody needs a live position of yesterday: what no worker has read by then is dropped.
+    const oldest = now - DAY_S * 1000;
+    adding.xadd(POINTS_STREAM, 'MINID', '~', oldest, '*', 'point', JSON.stringify(point));
+  }
+  adding.sadd(seenKey, ...fresh).expire(seenKey, DAY_S);
+  for (const [error] of (await adding.exec()) ?? []) if (error) throw error;
 }

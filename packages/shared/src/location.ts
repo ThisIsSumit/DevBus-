@@ -26,3 +26,10 @@ export const locationBatch = z.object({
   points: z.array(locationPoint).min(1).max(MAX_POINTS_PER_BATCH),
 });
 export type LocationBatch = z.infer<typeof locationBatch>;
+
+/** The Redis Stream between the API and the location worker. */
+export const POINTS_STREAM = 'points';
+
+/** One entry of that stream, as JSON in its field `point`. */
+export const streamPoint = locationPoint.extend({ tripId: z.uuid(), userId: z.uuid() });
+export type StreamPoint = z.infer<typeof streamPoint>;
