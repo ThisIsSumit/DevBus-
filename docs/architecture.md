@@ -10,8 +10,8 @@ The API only validates and enqueues; the location worker does the heavy geo work
  
 A rider’s GPS point reaches every waiting phone in about 2–5 seconds on a good network, through six steps:
 
-1. **Capture (phone).** A foreground service records a point when the bus has moved about 50 m or 20 seconds have passed, whichever comes first, with accuracy, speed, heading and battery level. Points with accuracy worse than 50 m are dropped on the phone.
-2. **Queue (phone).** Points go into a local SQLite queue. A sender uploads them in batches of up to 20 every 15 seconds, or as soon as the network returns.
+1. **Capture (phone).** A foreground service asks for a position every 20 seconds and keeps it as a point when the bus has moved about 50 m, or once a minute while it stands still, with accuracy, speed, heading and battery level. Points with accuracy worse than 50 m are dropped on the phone.
+2. **Queue (phone).** Points go into a local SQLite queue. A sender uploads them in batches of up to 20 every 15 seconds. Without a network it waits longer after each try, up to 5 minutes, and tries at once when the app is opened. Points older than a day are dropped.
 3. **Ingest (API).** `POST /v1/trips/{tripId}/points` checks the rider’s token and the trip, rejects duplicates by `(rider, recordedAt)`, and publishes each point to a Redis Stream `points`. The API stays thin and fast.
 4. **Process (worker).** The location worker reads the stream, map-matches each point to the route’s shape, filters outliers, merges riders on the same bus into one position, and updates the live state in Redis (`bus:{tripId}`) and the hot index (`GEOADD live:{routeId}`).
 5. **Predict (worker).** The ETA worker recomputes arrival times for the stops ahead of that bus and stores them in `eta:{tripId}`.
@@ -110,4 +110,4 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 **6. Trip lifecycle**
 
 - A trip goes live with its first trusted point and completes when the merged position passes the last stop or no point arrives for 10 minutes.
-- A rider’s sharing stops automatically within 150 m of their chosen drop stop.
+- A rider’s sharing stops automatically within 150 m of their chosen drop stop, or when the bus has not moved for 10 minutes.

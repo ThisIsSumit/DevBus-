@@ -5,9 +5,9 @@ Live buses for hill routes, powered by the people riding them.
 A rider or conductor shares their location, and everyone waiting further up the road sees the bus
 move, gets an arrival time, and can be alerted before it reaches their stop.
 
-> Early development. Sign-in, routes, stops and timetables come from the API. The live buses on the map
-> are still made up by the app, and bus alerts ring as local notifications. The workers are scaffolded
-> but not built yet.
+> Early development. Sign-in, routes, stops and timetables come from the API, and "I'm on this bus"
+> sends real GPS points to it. The workers that turn those points into live buses are not built yet, so
+> the buses on the map are still made up by the app. Bus alerts ring as local notifications.
 
 <!-- TODO: demo GIF of the live map. -->
 
@@ -80,6 +80,25 @@ provider goes into `apps/api/src/sms`.
 
 To run the API and the workers in Docker as well, use `pnpm stack:up` instead of `pnpm dev`, and
 `pnpm stack:down` to stop it all. `GET /health` tells whether the database and Redis answer.
+
+### Trying out sharing
+
+Sharing needs a signed-in rider. The phone's GPS runs in a foreground service, with a notification, and
+never asks for location "all the time". Points wait in a SQLite file until the API has them.
+
+Without a bus, replay a trip. In a development build, open the developer menu (shake the phone) and
+choose "Replay a trip", or run:
+
+```sh
+adb shell am start -a android.intent.action.VIEW -d devbus://dev/replay
+```
+
+It plays a GPX file, or a sample trip to Una, through the same filter, queue and upload, at up to 60
+times the speed, and can pretend there is no network. Every point ends up in the Redis stream `points`:
+
+```sh
+docker exec devbus-redis-1 redis-cli xlen points
+```
 
 ### Your own road
 
