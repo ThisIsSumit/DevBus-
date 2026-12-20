@@ -62,14 +62,21 @@ export async function signedInApi<Schema extends z.ZodType>(
   return api(path, schema, { ...options, token: renewed.accessToken });
 }
 
-let renewing: Promise<Session> | undefined;
+let renewing: { since: number; session: Promise<Session> } | undefined;
 
 /** One at a time: each refresh token works once, and several requests can find out together. */
 function renew(expired: string) {
-  renewing ??= renewSession(expired).finally(() => {
-    renewing = undefined;
-  });
-  return renewing;
+  const since = Date.now();
+  // Timers stop in the background, where the timeout above cannot end a request that hangs.
+  if (renewing && since - renewing.since < PATIENCE_MS) return renewing.session;
+  const current = {
+    since,
+    session: renewSession(expired).finally(() => {
+      if (renewing === current) renewing = undefined;
+    }),
+  };
+  renewing = current;
+  return current.session;
 }
 
 async function renewSession(expired: string) {
