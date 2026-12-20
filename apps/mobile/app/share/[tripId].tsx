@@ -1,1 +1,1 @@
-export { SharingScreen as default } from '@/features/share/screens/SharingScreen';
+export { SharingScreen as default } from '@/features/sharing/screens/SharingScreen';

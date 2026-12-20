@@ -185,7 +185,27 @@
     "weakOne": "Weak signal · 1 point saved, will sync",
     "pause": "Pause",
     "resume": "Resume",
-    "end": "End trip"
+    "end": "End trip",
+    "notification": "Sharing bus location · DevBus",
+    "notificationDetail": "Others see the bus, never you. Stops on its own at {{stop}}.",
+    "channel": "Sharing has stopped",
+    "endedDrop": "You’re at your stop",
+    "endedDropDetail": "DevBus has stopped sharing at {{stop}}. Thanks for the ride.",
+    "endedStill": "Sharing has stopped",
+    "endedStillDetail": "The bus hasn’t moved for 10 minutes. Still on it? Start sharing again in DevBus.",
+    "joining": "Getting on the bus…",
+    "problem": {
+      "notPrecise": "Turn on precise location",
+      "notPreciseDetail": "With approximate location the bus could be a few kilometres off. In Settings, open Permissions, then Location, and turn on “Use precise location”.",
+      "gpsOff": "Location is off on this phone",
+      "gpsOffDetail": "Turn it on, then try again.",
+      "notRunning": "This bus can’t be shared",
+      "notRunningDetail": "Its trip has ended, or it isn’t in the timetable any more.",
+      "failed": "Couldn’t start sharing",
+      "failedDetail": "Check your connection, then try again.",
+      "retry": "Try again",
+      "openSettings": "Open settings"
+    }
   },
   "report": {
     "title": "What's happening?",

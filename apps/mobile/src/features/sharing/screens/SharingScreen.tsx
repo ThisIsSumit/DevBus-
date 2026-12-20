@@ -1,7 +1,8 @@
 import type { LiveBus, Route } from '@devbus/shared';
+import { useLowPowerMode } from 'expo-battery';
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,13 +21,21 @@ import { colors, radii, space, type } from '@/theme/tokens';
 
 import { PineChip } from '../components/PineChip';
 import { Radar } from '../components/Radar';
+import { SharingProblem as SharingProblemCard } from '../components/SharingProblem';
 import { TripProgressCard } from '../components/TripProgressCard';
-import { useFinishSharing } from '../hooks/useFinishSharing';
-import { useSharingStatus } from '../hooks/useSharingStatus';
 import { dropProgress } from '../progress';
-import { pauseSharing, startSharing, useShare } from '../sharing';
+import { runningShare, useShare, useShareRoute, useStuckPoints, type Share } from '../share';
+import {
+  endSharing,
+  pauseSharing,
+  resumeSharing,
+  startSharing,
+  type SharingProblem,
+} from '../sharing';
 
 const DOT = 8;
+
+type Phase = 'joining' | 'sharing' | SharingProblem;
 
 export function SharingScreen() {
   const { t } = useTranslation();
@@ -38,74 +47,116 @@ export function SharingScreen() {
     stop?: string;
   }>();
   const trip = useTrip(tripId, useIsFocused());
-  const mine = useShare()?.tripId === tripId;
+  const agreed = hasConsent();
+  // Coming back to a trip that is still shared goes on with it.
+  const [phase, setPhase] = useState<Phase>(() =>
+    runningShare()?.busId === tripId ? 'sharing' : 'joining',
+  );
+  const share = useShare();
+  const route = useShareRoute();
+
+  const bus = trip.state === 'live' ? trip.bus : undefined;
+  const busRoute = trip.state === 'live' ? trip.route : undefined;
+  const ready = agreed && phase === 'joining' && bus !== undefined;
+  const join = useEffectEvent(async (): Promise<Phase> => {
+    const drop = bus && busRoute && destinationOf(stopsOnTrip(busRoute, bus), stop);
+    if (!drop) return 'notRunning';
+    const { scheduledTripId, direction } = bus;
+    const problem = await startSharing({
+      busId: tripId,
+      scheduledTripId,
+      route: busRoute,
+      direction,
+      dropStopId: drop.stop.id,
+    }).catch(() => 'failed' as const);
+    return problem ?? 'sharing';
+  });
+  useEffect(() => {
+    if (ready) void join().then(setPhase);
+  }, [ready]);
 
   // Nothing is shared before the rider has agreed to it.
-  if (!hasConsent()) {
-    return <Redirect href={{ pathname: '/consent', params: { tripId, stop } }} />;
+  const params = { tripId, stop };
+  if (!agreed) return <Redirect href={{ pathname: '/consent', params }} />;
+  if (phase === 'signedOut') return <Redirect href={{ pathname: '/login', params }} />;
+  if (phase === 'notAllowed') {
+    return <Redirect href={{ pathname: '/consent', params: { ...params, denied: '1' } }} />;
   }
-  if (trip.state === 'live') return <Sharing bus={trip.bus} route={trip.route} stopId={stop} />;
 
-  if (trip.state === 'loading' || (trip.state === 'ended' && mine)) {
-    const loading = t('bus.loading');
+  if (phase === 'sharing' && share && route) {
+    return <Sharing share={share} route={route} bus={bus} onProblem={setPhase} />;
+  }
+  if (phase === 'joining' && (trip.state === 'loading' || trip.state === 'live')) {
+    const message = t(trip.state === 'loading' ? 'bus.loading' : 'share.joining');
     return (
       <View style={[styles.screen, styles.waiting]}>
         <StatusBar style="light" />
-        {/* An ended trip is already on its way to the impact screen. */}
-        {trip.state === 'loading' ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[typeFor(type.message, loading), styles.soft]}
-          >
-            {loading}
-          </Text>
-        ) : null}
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[typeFor(type.message, message), styles.soft]}
+        >
+          {message}
+        </Text>
       </View>
     );
   }
+
+  const leave = () => router.dismissTo('/home');
   return (
     <View style={{ paddingTop: insets.top + space[10] }}>
-      <NoTrip
-        reason={trip.state}
-        onPress={trip.state === 'failed' ? trip.retry : () => router.dismissTo('/home')}
-      />
+      {phase === 'joining' || phase === 'sharing' ? (
+        <NoTrip
+          reason={trip.state === 'failed' ? 'failed' : 'ended'}
+          onPress={trip.state === 'failed' ? trip.retry : leave}
+        />
+      ) : (
+        <View style={styles.problem}>
+          <SharingProblemCard
+            problem={phase}
+            // A paused trip is still there to go on with.
+            onRetry={() => setPhase(runningShare()?.busId === tripId ? 'sharing' : 'joining')}
+            onLeave={leave}
+          />
+        </View>
+      )}
     </View>
   );
 }
 
-type SharingProps = { bus: LiveBus; route: Route; stopId: string };
+type SharingProps = {
+  share: Share;
+  route: Route;
+  /** As the others see it. Missing once its trip is over. */
+  bus: LiveBus | undefined;
+  onProblem: (problem: SharingProblem) => void;
+};
 
-function Sharing({ bus, route, stopId }: SharingProps) {
+function Sharing({ share, route, bus, onProblem }: SharingProps) {
   const { t } = useTranslation();
   const language = useLanguage();
   const insets = useSafeAreaInsets();
-  const status = useSharingStatus();
-  const finish = useFinishSharing();
-  const { tripId } = bus.position;
+  const stuck = useStuckPoints();
+  const batterySaver = useLowPowerMode();
 
-  const last = useShare();
-  const share = last?.tripId === tripId ? last : undefined;
-  const opened = useRef(false);
-  const stops = stopsOnTrip(route, bus);
-  const destinationId = destinationOf(stops, stopId)?.stop.id;
-  useEffect(() => {
-    if (opened.current || !destinationId) return;
-    opened.current = true;
-    // Coming back to a trip that is still shared goes on with it.
-    if (!share || share.ended) startSharing(tripId, destinationId);
-  }, [destinationId, share, tripId]);
-
-  const dropStopId = share?.dropStopId ?? destinationId ?? stopId;
+  const { direction, dropStopId, progress } = share;
+  const outbound = direction === 'outbound';
   const drop = route.stops.find(({ id }) => id === dropStopId);
   const dropName = (language === 'hi' ? drop?.nameHi : drop?.nameEn) ?? '';
-  const outbound = bus.direction === 'outbound';
+  const lastStop = route.stops.at(outbound ? -1 : 0);
   const from = (outbound ? route.start : route.end)[language];
   const to = (outbound ? route.end : route.start)[language];
-  const { part, left } = dropProgress(route, bus, dropStopId);
+  // What the others see fills in until this phone's own GPS knows.
+  const along = progress.along ?? bus?.position.distanceAlong;
+  const { part, left } = dropProgress(route, direction, along, dropStopId);
 
-  const paused = share?.paused ?? false;
+  const resume = async () => {
+    const problem = await resumeSharing();
+    if (problem) onProblem(problem);
+  };
+
+  const { paused } = share;
   const live = t(paused ? 'share.paused' : 'share.live');
-  const started = share ? t('share.started', { clock: formatClock(share.startedAt) }) : '';
+  const started = t('share.started', { clock: formatClock(share.startedAt) });
   const title = t(paused ? 'share.pausedTitle' : 'share.title');
 
   return (
@@ -136,27 +187,24 @@ function Sharing({ bus, route, stopId }: SharingProps) {
         <Text accessibilityRole="header" style={[typeFor(type.sharing, title), styles.title]}>
           {title}
         </Text>
-        <People waiting={status?.peopleWaiting} paused={paused} />
+        {/* Phase 5 counts the people who wait at the stops ahead. */}
+        <People waiting={undefined} paused={paused} />
 
         <TripProgressCard
           from={from}
-          to={dropStopId === stops.at(-1)?.stop.id ? to : dropName}
+          to={dropStopId === lastStop?.id ? to : dropName}
           stopName={dropName}
           part={part}
           left={left}
         />
 
         <View style={styles.chips}>
-          {status?.batterySaver ? (
-            <PineChip icon="battery" label={t('share.batterySaver')} />
-          ) : null}
-          {status && status.pointsWaiting > 0 ? (
+          {batterySaver ? <PineChip icon="battery" label={t('share.batterySaver')} /> : null}
+          {stuck > 0 ? (
             <PineChip
               icon="signal"
               iconColor={colors.saffron}
-              label={t(status.pointsWaiting === 1 ? 'share.weakOne' : 'share.weak', {
-                n: status.pointsWaiting,
-              })}
+              label={t(stuck === 1 ? 'share.weakOne' : 'share.weak', { n: stuck })}
             />
           ) : null}
         </View>
@@ -168,14 +216,14 @@ function Sharing({ bus, route, stopId }: SharingProps) {
           variant="onPineOutline"
           size={54}
           compactLabel
-          onPress={() => pauseSharing(!paused)}
+          onPress={() => void (paused ? resume() : pauseSharing())}
           style={styles.pause}
         />
         <Button
           label={t('share.end')}
           variant="onPine"
           size={54}
-          onPress={() => void finish()}
+          onPress={() => void endSharing('rider')}
           style={styles.end}
         />
       </View>
@@ -211,6 +259,7 @@ function People({ waiting, paused }: { waiting: number | undefined; paused: bool
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.pine },
+  problem: { paddingTop: space[7] },
   waiting: { alignItems: 'center', justifyContent: 'center' },
   white: { color: colors.surface },
   soft: { color: colors.onPineMuted },

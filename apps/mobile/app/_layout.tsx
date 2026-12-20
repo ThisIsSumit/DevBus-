@@ -18,7 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import '@/i18n';
 import { AlertCenter } from '@/features/alerts/components/AlertCenter';
-import { SharingCenter } from '@/features/share/components/SharingCenter';
+import { SharingCenter } from '@/features/sharing/components/SharingCenter';
 import { queryClient } from '@/lib/queryClient';
 import { colors } from '@/theme/tokens';
 
