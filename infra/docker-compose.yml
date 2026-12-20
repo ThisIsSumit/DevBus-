@@ -1,32 +1,84 @@
-# Databases for local development: docker compose -f infra/docker-compose.yml up -d
+# The databases alone, for development:  pnpm db:up
+# Everything, with the API on port 3000:  pnpm stack:up
 # Ports 5433 and 6380, so they do not clash with a PostgreSQL or Redis you already run.
 name: devbus
 
+x-app: &app
+  image: devbus
+  build:
+    context: ..
+    dockerfile: infra/Dockerfile
+  restart: unless-stopped
+
+x-urls: &urls
+  DATABASE_URL: postgres://devbus:devbus@postgres:5432/devbus
+  REDIS_URL: redis://redis:6379
+
 services:
   postgres:
-    image: postgis/postgis:17-3.5
+    image: postgis/postgis:16-3.5
     environment:
       POSTGRES_USER: devbus
       POSTGRES_PASSWORD: devbus
       POSTGRES_DB: devbus
     ports: ['127.0.0.1:5433:5432']
-    volumes: ['postgres:/var/lib/postgresql/data']
+    volumes: ['postgres16:/var/lib/postgresql/data']
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U devbus']
+      # Over TCP: while the image sets itself up it answers on its socket only, then restarts.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U devbus']
       interval: 5s
-      retries: 10
+      retries: 20
 
   redis:
-    image: redis:8-alpine
+    image: redis:7
     # Keeps points that are still waiting in the stream after a restart.
     command: ['redis-server', '--appendonly', 'yes']
     ports: ['127.0.0.1:6380:6379']
-    volumes: ['redis:/data']
+    volumes: ['redis7:/data']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       retries: 10
 
+  migrate:
+    <<: *app
+    command: ['node', 'api/dist/migrate.js', 'migrations']
+    environment: *urls
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    # JWT_SECRET, PHONE_SALT and the other settings. The addresses below win over the ones in the file.
+    env_file: [{ path: ../apps/api/.env, required: false }]
+    environment:
+      <<: *urls
+      NODE_ENV: production
+      PORT: 3000
+      # Writes the sign-in codes in the log: docker logs devbus-api-1
+      SMS_PROVIDER: ${SMS_PROVIDER:-console}
+    ports: ['3000:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1))"
+      interval: 10s
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: ['node', 'workers/dist/index.js']
+    environment: *urls
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
 volumes:
-  postgres:
-  redis:
+  postgres16:
+  redis7:

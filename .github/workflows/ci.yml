@@ -15,6 +15,19 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env: { POSTGRES_USER: devbus, POSTGRES_PASSWORD: devbus, POSTGRES_DB: devbus_test }
+        ports: ['5433:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6380:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://devbus:devbus@localhost:5433/devbus_test
+      TEST_REDIS_URL: redis://localhost:6380/1
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
