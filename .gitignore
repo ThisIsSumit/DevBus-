@@ -18,3 +18,20 @@ apps/mobile/ios/
 *.keystore
 google-services.json
 GoogleService-Info.plist
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+credentials.json
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Built apps: the Maps key is inside them
+*.apk
+*.aab
+*.ipa
+
+# Personal editor and tool files
+.claude/settings.local.json
+.github/modernize/
