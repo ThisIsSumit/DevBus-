@@ -1,0 +1,32 @@
+# Databases for local development: docker compose -f infra/docker-compose.yml up -d
+# Ports 5433 and 6380, so they do not clash with a PostgreSQL or Redis you already run.
+name: devbus
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: devbus
+      POSTGRES_PASSWORD: devbus
+      POSTGRES_DB: devbus
+    ports: ['127.0.0.1:5433:5432']
+    volumes: ['postgres:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U devbus']
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    # Keeps points that are still waiting in the stream after a restart.
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['127.0.0.1:6380:6379']
+    volumes: ['redis:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+
+volumes:
+  postgres:
+  redis:

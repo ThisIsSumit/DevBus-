@@ -1,0 +1,28 @@
+import { z } from 'zod';
+
+/** The phone drops points that are less accurate than this. */
+export const MAX_ACCURACY_M = 50;
+export const MAX_POINTS_PER_BATCH = 20;
+
+export const lat = z.number().min(-90).max(90);
+export const lng = z.number().min(-180).max(180);
+export const heading = z.number().min(0).max(360);
+
+export const locationPoint = z.object({
+  recordedAt: z.iso.datetime(),
+  lat,
+  lng,
+  accuracyM: z.number().positive().max(MAX_ACCURACY_M),
+  /** Metres per second. Null when the phone cannot tell. */
+  speed: z.number().nonnegative().nullable(),
+  heading: heading.nullable(),
+  /** 0 to 1. Null when the phone cannot tell. */
+  battery: z.number().min(0).max(1).nullable(),
+});
+export type LocationPoint = z.infer<typeof locationPoint>;
+
+/** Body of POST /trips/{id}/points. */
+export const locationBatch = z.object({
+  points: z.array(locationPoint).min(1).max(MAX_POINTS_PER_BATCH),
+});
+export type LocationBatch = z.infer<typeof locationBatch>;
