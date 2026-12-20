@@ -1,13 +1,19 @@
 import type { Direction, ScheduledTrip } from '@devbus/shared';
 
+import { UNA_ROUTE_ID } from './ids';
+
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 const NOT_SUNDAY = [1, 2, 3, 4, 5, 6];
 
-/** Made-up times, apart from the ones shown in the designs. */
+/** For the tests. Made-up times, apart from the ones shown in the designs. */
 export const scheduledTrips: ScheduledTrip[] = [
-  ...departures('una', 'outbound', '05:40 06:35 07:30 08:30 10:05 11:40 13:20 15:10 16:45 18:30'),
   ...departures(
-    'una',
+    UNA_ROUTE_ID,
+    'outbound',
+    '05:40 06:35 07:30 08:30 10:05 11:40 13:20 15:10 16:45 18:30',
+  ),
+  ...departures(
+    UNA_ROUTE_ID,
     'inbound',
     '05:50 07:00 08:55 09:05 10:10 10:25 10:40 12:30 14:15 16:00 17:40 19:10',
   ),

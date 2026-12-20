@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 
+import { UNA_BUS_STAND_ID } from '../../../mocks/ids';
 import { routes } from '../../../mocks/routes';
+import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
 import { search, searchedTown, townsOf } from './match';
 import { parseRecent, withRecent } from './recent';
@@ -19,7 +21,7 @@ const find = (text: string) => {
 
 it('finds the stops and routes of the Search design, bus stand first', () => {
   const { stops, trips } = find('Una');
-  expect(stops[0]).toBe('una-bus-stand');
+  expect(stops[0]).toBe(UNA_BUS_STAND_ID);
   expect(stops).toHaveLength(4);
   expect(trips).toEqual(['Una → Hamirpur', 'Hamirpur → Una']);
 });
@@ -32,7 +34,7 @@ it('matches beginnings of words, in any order, in both languages', () => {
 });
 
 it('lists a shared stop once, and nothing for an empty search', () => {
-  expect(find('hamirpur').stops).toEqual(['hamirpur-bus-stand']);
+  expect(find('hamirpur').stops).toEqual([YOUR_STOP_ID]);
   expect(find('hamirpur').trips).toHaveLength(10);
   expect(find('  ')).toEqual({ stops: [], trips: [] });
   expect(find('(.*')).toEqual({ stops: [], trips: [] });

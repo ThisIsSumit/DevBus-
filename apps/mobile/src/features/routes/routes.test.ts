@@ -1,15 +1,17 @@
 import type { LiveBus, Route, ScheduledArrival } from '@devbus/shared';
 import { describe, expect, it } from 'vitest';
 
+import { UNA_BUS_STAND_ID, UNA_ROUTE_ID } from '../../../mocks/ids';
 import { routes } from '../../../mocks/routes';
+import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
 import { parseSaved, toggled } from './savedRoutes';
 import { stopFor, summarize } from './summary';
 
-const HAMIRPUR = 'hamirpur-bus-stand';
+const HAMIRPUR = YOUR_STOP_ID;
 const now = Date.parse('2026-01-17T04:05:00Z');
 const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
-const una = routes.find(({ id }) => id === 'una') as Route;
+const una = routes.find(({ id }) => id === UNA_ROUTE_ID) as Route;
 
 const bus = (
   tripId: string,
@@ -18,7 +20,7 @@ const bus = (
   etas: LiveBus['etas'],
   confidence = 0.9,
 ): LiveBus => ({
-  routeId: 'una',
+  routeId: UNA_ROUTE_ID,
   scheduledTripId: `line-${tripId}`,
   direction,
   status: 'live',
@@ -40,7 +42,7 @@ const bus = (
 
 const departure = (minutes: number): ScheduledArrival => ({
   scheduledTripId: `out-${minutes}`,
-  routeId: 'una',
+  routeId: UNA_ROUTE_ID,
   direction: 'outbound',
   time: at(minutes),
 });
@@ -51,7 +53,7 @@ const summary = (buses: LiveBus[], scheduled = [departure(15), departure(60)]) =
 describe('summarize', () => {
   it('gives the next live bus to your stop, and draws the one driving left to right', () => {
     const back = bus('back', 'inbound', 0.1, { [HAMIRPUR]: at(7) });
-    const out = bus('out', 'outbound', 0.6, { 'una-bus-stand': at(25) });
+    const out = bus('out', 'outbound', 0.6, { [UNA_BUS_STAND_ID]: at(25) });
     expect(summary([back, out])).toEqual({
       route: una,
       live: 2,
@@ -75,7 +77,7 @@ describe('summarize', () => {
 });
 
 it('uses the first stop of a route that does not call at yours', () => {
-  expect(stopFor(una, 'una-bus-stand')).toBe('una-bus-stand');
+  expect(stopFor(una, UNA_BUS_STAND_ID)).toBe(UNA_BUS_STAND_ID);
   expect(stopFor(una, 'elsewhere')).toBe(HAMIRPUR);
 });
 

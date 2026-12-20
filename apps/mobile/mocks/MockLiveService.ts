@@ -8,13 +8,13 @@ import {
 } from '@devbus/shared';
 
 import type { LiveListener, LiveService } from '../src/features/tracking/api/liveService';
+import type { TransitService } from '../src/features/tracking/api/transitService';
 import { measure, pointAlong } from '../src/lib/geo';
 import { minutesIntoDay } from '../src/lib/time';
 
+import { departuresOf, type Departure } from './departures';
 import { placeAt, planJourney, type Call } from './journey';
 import { liveBuses, type MockBus } from './liveBuses';
-import { routes } from './routes';
-import { scheduledTrips } from './scheduledTrips';
 
 const UPDATE_MS = 3000;
 const ANSWER_MS = 300;
@@ -34,40 +34,24 @@ type Run = {
 };
 
 /**
- * Drives the mock buses along their routes and reports them the way the server will: positions
+ * Drives the mock buses along the routes of `transit` and reports them the way the server will: positions
  * and arrival times every 3 s, and a status change when a trip ends or begins.
  */
 export class MockLiveService implements LiveService {
-  private readonly runs: Run[];
+  private runs: Run[] = [];
+  private loading: Promise<void> | undefined;
   private readonly listeners = new Map<Room, Set<LiveListener>>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private tripIds = new Map<Run, string | undefined>();
 
-  /** `start` is when the buses were where `liveBuses` puts them. */
-  constructor(start = Date.now()) {
-    const taken = new Set<string>();
-    this.runs = liveBuses.map((bus) => {
-      const route = routes.find(({ id }) => id === bus.routeId);
-      if (!route) throw new Error(`No mock route ${bus.routeId}`);
-      const calls = planJourney(route, bus.direction);
-      const duration = calls.at(-1)?.arrive ?? 0;
-      const startedAt = start - (duration - bus.minutesLeft * 60_000);
-      const scheduledTripId = nearestDeparture(bus, startedAt, taken);
-      taken.add(scheduledTripId);
-      return {
-        bus,
-        route,
-        distances: measure(route.shape),
-        calls,
-        duration,
-        startedAt,
-        scheduledTripId,
-      };
-    });
-  }
+  /** `startedAt` is when the buses were where `liveBuses` puts them. */
+  constructor(
+    private readonly transit: TransitService,
+    private readonly startedAt = Date.now(),
+  ) {}
 
   async getLiveBuses(routeId: string) {
-    await new Promise((resolve) => setTimeout(resolve, ANSWER_MS));
+    await Promise.all([this.load(), new Promise((resolve) => setTimeout(resolve, ANSWER_MS))]);
     const now = Date.now();
     return this.runs.flatMap((run) => {
       const live = run.route.id === routeId ? snapshot(run, now) : undefined;
@@ -89,10 +73,30 @@ export class MockLiveService implements LiveService {
     };
   }
 
-  private start() {
-    if (this.timer) return;
+  /** Puts the buses on the road once the routes are there. After a failure, the next call tries again. */
+  private load() {
+    this.loading ??= makeRuns(this.transit, this.startedAt).then(
+      (runs) => {
+        this.runs = runs;
+        this.noteTrips();
+      },
+      (error: unknown) => {
+        this.loading = undefined;
+        throw error;
+      },
+    );
+    return this.loading;
+  }
+
+  private noteTrips() {
     const now = Date.now();
     this.tripIds = new Map(this.runs.map((run) => [run, snapshot(run, now)?.position.tripId]));
+  }
+
+  private start() {
+    if (this.timer) return;
+    this.noteTrips();
+    this.load().catch(() => undefined);
     this.timer = setInterval(() => this.update(), UPDATE_MS);
   }
 
@@ -140,6 +144,28 @@ export class MockLiveService implements LiveService {
   }
 }
 
+async function makeRuns(transit: TransitService, start: number): Promise<Run[]> {
+  const routes = await transit.getRoutes();
+  const runs = await Promise.all(
+    routes.map(async (route) => {
+      const buses = liveBuses.filter(({ routeCode }) => routeCode === route.code);
+      if (buses.length === 0) return [];
+      const departures = await departuresOf(transit, route);
+      const taken = new Set<string>();
+      return buses.map((bus): Run => {
+        const calls = planJourney(route, bus.direction);
+        const duration = calls.at(-1)?.arrive ?? 0;
+        const startedAt = start - (duration - bus.minutesLeft * 60_000);
+        const scheduledTripId = nearestDeparture(bus, departures, startedAt, taken);
+        taken.add(scheduledTripId);
+        const distances = measure(route.shape);
+        return { bus, route, distances, calls, duration, startedAt, scheduledTripId };
+      });
+    }),
+  );
+  return runs.flat();
+}
+
 /** The bus as it is now, or undefined while it rests between two trips. */
 function snapshot(run: Run, now: number): LiveBus | undefined {
   const { bus, route, calls, duration } = run;
@@ -175,7 +201,12 @@ function snapshot(run: Run, now: number): LiveBus | undefined {
 }
 
 /** Mock buses run at any hour, so each borrows the closest timetable line that is still free. */
-function nearestDeparture({ routeId, direction }: MockBus, setOff: number, taken: Set<string>) {
+function nearestDeparture(
+  { id, direction }: MockBus,
+  departures: Departure[],
+  setOff: number,
+  taken: Set<string>,
+) {
   const started = minutesIntoDay(setOff);
   const gap = (departTime: string) => {
     const minutes = Math.abs(
@@ -183,11 +214,9 @@ function nearestDeparture({ routeId, direction }: MockBus, setOff: number, taken
     );
     return Math.min(minutes, DAY_MINUTES - minutes);
   };
-  const [nearest] = scheduledTrips
-    .filter(
-      (trip) => trip.routeId === routeId && trip.direction === direction && !taken.has(trip.id),
-    )
+  const [nearest] = departures
+    .filter((trip) => trip.direction === direction && !taken.has(trip.id))
     .sort((a, b) => gap(a.departTime) - gap(b.departTime));
-  if (!nearest) throw new Error(`No mock timetable for ${routeId} ${direction}`);
-  return nearest.id;
+  // A short timetable can have fewer departures than there are mock buses.
+  return nearest?.id ?? `extra-${id}`;
 }

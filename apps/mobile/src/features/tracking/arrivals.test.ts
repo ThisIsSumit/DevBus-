@@ -1,15 +1,17 @@
 import type { LiveBus } from '@devbus/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { UNA_ROUTE_ID } from '../../../mocks/ids';
 import { MockLiveService } from '../../../mocks/MockLiveService';
 import { mockTransitService } from '../../../mocks/mockTransitService';
 import { routes } from '../../../mocks/routes';
 import { formatClock, indiaDate, minutesUntil, startOfDay, weekday } from '../../lib/time';
+import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
 import { nextArrivals } from './arrivals';
 import { applyEta, applyPosition, applyStatus } from './liveUpdates';
 
-const STOP = 'hamirpur-bus-stand';
+const STOP = YOUR_STOP_ID;
 
 beforeEach(() => {
   // Saturday, 09:35 in India: the moment the Home design shows.
@@ -20,7 +22,7 @@ afterEach(() => {
 });
 
 async function arrivals(routeId?: string) {
-  const service = new MockLiveService();
+  const service = new MockLiveService(mockTransitService);
   const answers = Promise.all(routes.map((route) => service.getLiveBuses(route.id)));
   const scheduled = await mockTransitService.getScheduledArrivals(STOP);
   const now = Date.now();
@@ -47,7 +49,7 @@ it('lists the three buses of the Home design', async () => {
 });
 
 it('looks further ahead for a single route', async () => {
-  const una = summary(await arrivals('una'));
+  const una = summary(await arrivals(UNA_ROUTE_ID));
   expect(una.slice(0, 3)).toEqual([
     'from Una 09:42 live',
     'from Una 10:09 live',
@@ -62,7 +64,7 @@ it('still shows the next timetable line at night', async () => {
 });
 
 it('keeps a bus up to date from events', async () => {
-  const answer = new MockLiveService().getLiveBuses('una');
+  const answer = new MockLiveService(mockTransitService).getLiveBuses(UNA_ROUTE_ID);
   await vi.advanceTimersByTimeAsync(300);
   const buses = await answer;
   const bus = buses.find(({ position }) => position.tripId === 'una-b-1') as LiveBus;

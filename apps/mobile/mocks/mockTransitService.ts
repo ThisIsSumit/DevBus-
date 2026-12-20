@@ -5,6 +5,7 @@ import { planJourney } from './journey';
 import { routes } from './routes';
 import { scheduledTrips } from './scheduledTrips';
 
+/** Stands in for the API in the tests. */
 export const mockTransitService: TransitService = {
   async getRoutes() {
     return routes;

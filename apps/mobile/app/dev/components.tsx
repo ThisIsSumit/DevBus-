@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { showArrival } from '@/features/alerts/arrival';
 import { liveService } from '@/features/tracking/api';
+import { UNA_ROUTE_ID } from '@/mocks/ids';
 import { YOUR_STOP_ID } from '@/stores/mapSelection';
 import { colors, fonts, radii, space, type } from '@/theme/tokens';
 
@@ -51,7 +52,7 @@ const noop = () => undefined;
 
 /** As if an alert for 5 minutes before went off right now, for a bus on its way to your stop. */
 async function demoArrival() {
-  const buses = await liveService.getLiveBuses('una');
+  const buses = await liveService.getLiveBuses(UNA_ROUTE_ID);
   const bus = buses.find(({ etas }) => etas[YOUR_STOP_ID]) ?? buses[0];
   if (!bus) return;
   showArrival({

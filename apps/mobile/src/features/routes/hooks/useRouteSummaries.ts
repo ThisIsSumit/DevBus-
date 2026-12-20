@@ -12,7 +12,7 @@ const REFRESH_MS = 5000;
 const NO_ROUTES: Route[] = [];
 
 export function useRouteSummaries(enabled: boolean) {
-  const { data: routes = NO_ROUTES, isError, refetch } = useRoutes();
+  const { data: routes = NO_ROUTES, isLoadingError, refetch } = useRoutes();
   const routeIds = useMemo(() => routes.map(({ id }) => id), [routes]);
   const stopIds = useMemo(
     () => [...new Set(routes.map((route) => stopFor(route, YOUR_STOP_ID)))],
@@ -24,7 +24,8 @@ export function useRouteSummaries(enabled: boolean) {
 
   return {
     now,
-    failed: isError,
+    // Routes saved on the phone still show when a newer list could not be fetched.
+    failed: isLoadingError,
     retry: () => void refetch(),
     summaries: routes.map((route) => {
       const stopId = stopFor(route, YOUR_STOP_ID);

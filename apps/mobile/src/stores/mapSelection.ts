@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 
-/** Later: the stop nearest to the phone, or the one the rider picked. */
-export const YOUR_STOP_ID = 'hamirpur-bus-stand';
+/**
+ * Hamirpur Bus Stand, whose id `pnpm db:seed` never changes. Later: the stop nearest to the phone, or
+ * the one the rider picked.
+ */
+export const YOUR_STOP_ID = 'c1f9c8f4-aad5-8c96-81bc-b2ffd3e0fa98';
 
 type MapSelection = {
   /** The stop in the middle of the map, whose next buses are listed. */

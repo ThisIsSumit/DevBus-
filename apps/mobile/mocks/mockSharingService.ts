@@ -1,5 +1,6 @@
 import type { SharingService, SharingStatus } from '../src/features/share/api/sharingService';
 
+import { appTransit } from './appTransit';
 import { liveBuses } from './liveBuses';
 import { addTrip } from './mockImpactService';
 
@@ -49,9 +50,11 @@ export const mockSharingService: SharingService = {
     clearInterval(timer);
     const bus = liveBuses.find(({ id }) => sharing?.tripId.startsWith(`${id}-`));
     sharing = undefined;
-    if (bus) {
+    const routes = await appTransit.getRoutes();
+    const route = routes.find(({ code }) => code === bus?.routeCode);
+    if (bus && route) {
       addTrip({
-        routeId: bus.routeId,
+        routeId: route.id,
         direction: bus.direction,
         peopleHelped: status().peopleWaiting,
       });

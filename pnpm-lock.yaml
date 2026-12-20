@@ -114,6 +114,9 @@ importers:
       '@shopify/flash-list':
         specifier: ~2.3.3
         version: 2.3.3(@babel/runtime@7.29.20)(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.88.2(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
+      '@tanstack/query-persist-client-core':
+        specifier: ^5.108.9
+        version: 5.108.9
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.0)
@@ -2095,6 +2098,9 @@ packages:
 
   '@tanstack/query-core@5.108.9':
     resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+
+  '@tanstack/query-persist-client-core@5.108.9':
+    resolution: {integrity: sha512-Jisf2JSieMTdghHZzDa1oopvp64GQxbEQWZG3t0x3yQsl0SjcdtwaUVl/LL0Dqqf7styLDrHjur4g6++F3Ma4g==}
 
   '@tanstack/react-query@5.108.9':
     resolution: {integrity: sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww==}
@@ -7370,6 +7376,10 @@ snapshots:
   '@socket.io/component-emitter@3.1.2': {}
 
   '@tanstack/query-core@5.108.9': {}
+
+  '@tanstack/query-persist-client-core@5.108.9':
+    dependencies:
+      '@tanstack/query-core': 5.108.9
 
   '@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.0)':
     dependencies:

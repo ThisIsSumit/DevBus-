@@ -1,12 +1,10 @@
+import { appTransit } from '@/mocks/appTransit';
 import { MockLiveService } from '@/mocks/MockLiveService';
 import { mockStart } from '@/mocks/mockStart';
-import { mockTransitService } from '@/mocks/mockTransitService';
 
 import type { LiveService } from './liveService';
-import type { TransitService } from './transitService';
 
-/** Phase 4: assign the Socket.IO client and the real API client here. */
-export const liveService: LiveService = new MockLiveService(mockStart());
-export const transitService: TransitService = mockTransitService;
+/** Phase 5: assign the Socket.IO client here. */
+export const liveService: LiveService = new MockLiveService(appTransit, mockStart());
 
 export type { LiveListener, LiveService } from './liveService';

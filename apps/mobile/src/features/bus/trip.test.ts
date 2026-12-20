@@ -1,13 +1,15 @@
 import type { LiveBus } from '@devbus/shared';
 import { describe, expect, it } from 'vitest';
 
+import { UNA_BUS_STAND_ID, UNA_ROUTE_ID } from '../../../mocks/ids';
 import { routes } from '../../../mocks/routes';
+import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
 import { confidenceLevel, destinationOf, formatCountdown, stopsOnTrip } from './trip';
 
-const route = routes.find(({ id }) => id === 'una')!;
-const HAMIRPUR = 'hamirpur-bus-stand';
-const UNA = 'una-bus-stand';
+const route = routes.find(({ id }) => id === UNA_ROUTE_ID)!;
+const HAMIRPUR = YOUR_STOP_ID;
+const UNA = UNA_BUS_STAND_ID;
 
 /** Between the first two stops of its trip. */
 function bus(direction: LiveBus['direction'], confidence = 0.9): LiveBus {

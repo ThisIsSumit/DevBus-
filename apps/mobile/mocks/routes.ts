@@ -1,8 +1,13 @@
 import type { PlaceName, Route, RouteStop } from '@devbus/shared';
 
 import { measure } from '../src/lib/geo';
+import { YOUR_STOP_ID } from '../src/stores/mapSelection';
+
+import { UNA_BUS_STAND_ID, UNA_ROUTE_ID } from './ids';
 
 /*
+ * For the tests. The app gets the same roads from the API: see apps/api/seed.
+ *
  * The towns are roughly in the right place. The roads between them are made up, and so are the
  * stops in [brackets], which wait for their real names and positions.
  */
@@ -14,7 +19,7 @@ type RoadPoint = { lat: number; lng: number; stop?: Pick<RouteStop, 'id' | 'name
 type Road = RoadPoint[];
 
 const HAMIRPUR = {
-  id: 'hamirpur-bus-stand',
+  id: YOUR_STOP_ID,
   nameEn: 'Hamirpur Bus Stand',
   nameHi: 'हमीरपुर बस स्टैंड',
 };
@@ -59,7 +64,7 @@ const unaRoad: Road = [
   {
     lat: 31.4685,
     lng: 76.2708,
-    stop: { id: 'una-bus-stand', nameEn: 'Una Bus Stand', nameHi: 'ऊना बस स्टैंड' },
+    stop: { id: UNA_BUS_STAND_ID, nameEn: 'Una Bus Stand', nameHi: 'ऊना बस स्टैंड' },
   },
 ];
 
@@ -278,7 +283,7 @@ function stopAt(lat: number, lng: number, n: number): RoadPoint {
 }
 
 export const routes: Route[] = [
-  buildRoute('una', 'HMR-UNA', { en: 'Una', hi: 'ऊना' }, unaRoad),
+  buildRoute(UNA_ROUTE_ID, 'HMR-UNA', { en: 'Una', hi: 'ऊना' }, unaRoad),
   buildRoute('chandigarh', 'HMR-CHD', { en: 'Chandigarh', hi: 'चंडीगढ़' }, chandigarhRoad),
   buildRoute('dharamshala', 'HMR-DSL', { en: 'Dharamshala', hi: 'धर्मशाला' }, dharamshalaRoad),
   buildRoute('mandi', 'HMR-MND', { en: 'Mandi', hi: 'मंडी' }, mandiRoad),

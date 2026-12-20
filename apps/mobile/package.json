@@ -16,6 +16,7 @@
     "@expo-google-fonts/noto-sans-devanagari": "^0.4.2",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@shopify/flash-list": "~2.3.3",
+    "@tanstack/query-persist-client-core": "^5.108.9",
     "@tanstack/react-query": "^5.108.9",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
