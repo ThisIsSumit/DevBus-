@@ -1,0 +1,170 @@
+import type { LiveBus, Route } from '@devbus/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
+import { Circle, Marker } from 'react-native-maps';
+import Animated, {
+  interpolate,
+  useAnimatedProps,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+
+import { PULSE_GROWTH, PULSE_LINE, PULSE_OPACITY } from '@/components/motion';
+import { BusMarker, busRingColor } from '@/components/ui';
+import { isLowConfidence } from '@/features/tracking/arrivals';
+import { measure } from '@/lib/geo';
+import { timings } from '@/theme/motion';
+import { minTouchTarget } from '@/theme/tokens';
+
+import { useMapMotion } from '../mapMotion';
+
+const AnimatedMarker = Animated.createAnimatedComponent(Marker);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const CENTER = { x: 0.5, y: 0.5 };
+const PIXELS = PixelRatio.get();
+/** Android measures the line of a circle in pixels. */
+const LINE_SCALE = Platform.OS === 'android' ? PIXELS : 1;
+/** The bus is redrawn each time it has moved by this part of a pixel. */
+const PART_OF_PIXEL = 0.5;
+/** Pictures in one beat of the pulse: 25 a second. */
+const RING_STEPS = 40;
+/** By then the icon has been drawn, and the marker's picture can stay as it is. */
+const DRAWN_AFTER = 1000;
+
+/** Android keeps the first picture of a marker, so a bus that looks different needs a new one. */
+export const busKey = (bus: LiveBus) => `${bus.position.tripId} ${isLowConfidence(bus)}`;
+
+type GlidingBusProps = {
+  bus: LiveBus;
+  route: Route;
+  accessibilityLabel: string;
+  size?: number;
+  onPress?: () => void;
+};
+
+/**
+ * Between updates the distance along the route glides, not the coordinates, so the bus follows
+ * every bend of the road. Use `busKey` as its key.
+ */
+export function GlidingBus({
+  bus,
+  route,
+  accessibilityLabel,
+  size = 34,
+  onPress,
+}: GlidingBusProps) {
+  const reduceMotion = useReducedMotion();
+  const { scale } = useMapMotion();
+  const { lat, lng, distanceAlong } = bus.position;
+  const distance = useSharedValue(distanceAlong);
+  // Only where it first appears: from then on the animated props place it.
+  const [start] = useState({ latitude: lat, longitude: lng });
+  const low = isLowConfidence(bus);
+
+  const track = useMemo(
+    () => ({
+      at: measure(route.shape),
+      lat: route.shape.map((point) => point.lat),
+      lng: route.shape.map((point) => point.lng),
+    }),
+    [route],
+  );
+
+  useEffect(() => {
+    distance.set(withTiming(distanceAlong, timings.glide));
+  }, [distance, distanceAlong]);
+
+  // Seen from afar a bus needs seconds to cross a pixel. Moving it on every frame all the same
+  // used to keep the phone too busy to scroll smoothly.
+  const shown = useDerivedValue(() => {
+    const step = (scale.get() / PIXELS) * PART_OF_PIXEL;
+    return Math.round(distance.get() / step) * step;
+  });
+  const place = useDerivedValue(() => ({
+    latitude: interpolate(shown.get(), track.at, track.lat, 'clamp'),
+    longitude: interpolate(shown.get(), track.at, track.lng, 'clamp'),
+  }));
+  const animatedProps = useAnimatedProps(() => ({ coordinate: place.get() }));
+
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDrawn(true), DRAWN_AFTER);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <>
+      {reduceMotion ? null : (
+        <BusRing start={start} place={place} size={size} color={busRingColor(low)} />
+      )}
+      <AnimatedMarker
+        coordinate={start}
+        animatedProps={animatedProps}
+        anchor={CENTER}
+        zIndex={3}
+        // Every redraw makes a new picture of the view, too slow to do for long.
+        tracksViewChanges={!drawn}
+        onPress={onPress}
+      >
+        <View collapsable={false} style={styles.area}>
+          <BusMarker
+            pulse={false}
+            size={size}
+            lowConfidence={low}
+            accessibilityLabel={accessibilityLabel}
+          />
+        </View>
+      </AnimatedMarker>
+    </>
+  );
+}
+
+type Place = { latitude: number; longitude: number };
+type BusRingProps = { start: Place; place: SharedValue<Place>; size: number; color: string };
+
+/** The pulse as a circle of the map itself, which costs far less than a moving picture. */
+function BusRing({ start, place, size, color }: BusRingProps) {
+  const { scale, pulse } = useMapMotion();
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)) as [
+    number,
+    number,
+    number,
+  ];
+
+  const beat = useDerivedValue(() => Math.round(pulse.get() * RING_STEPS) / RING_STEPS);
+  const animatedProps = useAnimatedProps(() => {
+    const part = beat.get();
+    const radius = (size / 2) * (1 + (PULSE_GROWTH - 1) * part) - PULSE_LINE / 2;
+    const alpha = part === 0 ? 0 : Math.round(255 * PULSE_OPACITY * (1 - part));
+    return {
+      center: place.get(),
+      radius: radius * scale.get(),
+      // The number Android uses for a colour: it gets this one as it is. The types only know names.
+      strokeColor: ((alpha << 24) | (red << 16) | (green << 8) | blue) as unknown as string,
+    };
+  });
+
+  return (
+    <AnimatedCircle
+      center={start}
+      radius={0}
+      strokeColor="transparent"
+      strokeWidth={PULSE_LINE * LINE_SCALE}
+      zIndex={2}
+      animatedProps={animatedProps}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  area: {
+    width: minTouchTarget,
+    height: minTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

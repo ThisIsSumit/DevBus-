@@ -1,0 +1,125 @@
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Button } from '@/components/ui';
+import { markOnboardingDone } from '@/lib/onboarding';
+import { colors, minTouchTarget, space, type } from '@/theme/tokens';
+
+import { SCENE } from '../components/scene';
+import { SlideView } from '../components/SlideView';
+import { StepDots } from '../components/StepDots';
+import { useSlidePager } from '../hooks/useSlidePager';
+import { slides } from '../slides';
+
+const DESIGN_WIDTH = 390;
+const HEADER = 56;
+const FOOTER = 56;
+const FOOTER_BOTTOM = 30;
+/** Gaps around the illustration, and the text below it when the title takes two lines. */
+const SLIDE_GAPS = 15 + 23 + space[4];
+const SLIDE_TEXT = 166;
+/** Below the design width the body wraps to a third line. */
+const EXTRA_LINE = type.lead.lineHeight;
+
+export function OnboardingScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width, height, fontScale } = useWindowDimensions();
+  const { position, page, leaving, gesture, goTo } = useSlidePager(slides.length, width);
+
+  const isLast = page === slides.length - 1;
+  const footerBottom = Math.max(insets.bottom + space[3], FOOTER_BOTTOM);
+
+  // Short phones get a smaller illustration, so the text still fits above the button.
+  const text = (SLIDE_TEXT + (width < DESIGN_WIDTH ? EXTRA_LINE : 0)) * fontScale;
+  const room = height - insets.top - HEADER - SLIDE_GAPS - text - FOOTER - footerBottom;
+  const scale = Math.min(Math.max(Math.min(width / DESIGN_WIDTH, room / SCENE.height), 0.6), 1.3);
+
+  const finish = () => {
+    markOnboardingDone();
+    router.push('/login');
+  };
+
+  const stripStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -position.get() * width }],
+  }));
+
+  return (
+    <GestureHandlerRootView style={[styles.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
+      <View style={styles.header}>
+        <Text style={styles.brand}>DevBus</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Goes to sign in"
+          onPress={finish}
+          style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
+        >
+          <Text style={styles.skipText}>Skip</Text>
+        </Pressable>
+      </View>
+
+      <GestureDetector gesture={gesture}>
+        <View style={styles.viewport}>
+          <Animated.View style={[styles.strip, stripStyle]}>
+            {slides.map((slide, index) => (
+              <SlideView
+                key={slide.key}
+                slide={slide}
+                width={width}
+                scale={scale}
+                playing={index === page || index === leaving}
+                current={index === page}
+              />
+            ))}
+          </Animated.View>
+        </View>
+      </GestureDetector>
+
+      <View style={[styles.footer, { marginBottom: footerBottom }]}>
+        <StepDots count={slides.length} page={page} position={position} />
+        <Button
+          label={isLast ? 'Get started' : 'Next'}
+          variant={isLast ? 'saffron' : 'primary'}
+          shape="pill"
+          iconRight={isLast ? undefined : 'arrowRight'}
+          onPress={isLast ? finish : () => goTo(page + 1)}
+        />
+      </View>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.paper },
+  header: {
+    height: HEADER,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: space[5],
+    paddingRight: space[4],
+  },
+  brand: { ...type.brand, color: colors.ink },
+  skip: {
+    minHeight: minTouchTarget,
+    justifyContent: 'center',
+    paddingTop: 2,
+    paddingHorizontal: space[3],
+  },
+  pressed: { opacity: 0.6 },
+  skipText: { ...type.item, color: colors.pine },
+  viewport: { flex: 1, overflow: 'hidden' },
+  strip: { flex: 1, flexDirection: 'row' },
+  footer: {
+    minHeight: FOOTER,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space[6],
+  },
+});

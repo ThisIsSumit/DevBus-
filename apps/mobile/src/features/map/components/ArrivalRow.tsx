@@ -1,0 +1,60 @@
+import type { LiveBus } from '@devbus/shared';
+import { useTranslation } from 'react-i18next';
+
+import { EtaText, ListRow } from '@/components/ui';
+import { isLowConfidence, type Arrival } from '@/features/tracking/arrivals';
+import { formatClock, indiaDate, minutesUntil } from '@/lib/time';
+
+import { useHeadingText } from '../hooks/useHeadingText';
+
+type ArrivalRowProps = { arrival: Arrival; now: number; onPressBus: (bus: LiveBus) => void };
+
+export function ArrivalRow({ arrival, now, onPressBus }: ArrivalRowProps) {
+  const { t } = useTranslation();
+  const headingText = useHeadingText();
+  const { time, bus } = arrival;
+  const title = headingText(arrival.heading);
+  const clock = formatClock(time);
+
+  if (!bus) {
+    const today = indiaDate(time) === indiaDate(now);
+    return (
+      <ListRow
+        variant="muted"
+        icon="clock"
+        tone="surface"
+        title={title}
+        subtitle={t(today ? 'home.scheduled' : 'home.tomorrow')}
+        right={<EtaText variant="scheduled" clock={clock} />}
+      />
+    );
+  }
+
+  const low = isLowConfidence(bus);
+  const { sharers } = bus.position;
+  return (
+    <ListRow
+      variant="card"
+      icon="bus"
+      tone={low ? 'lowConfidence' : 'live'}
+      live={!low}
+      title={title}
+      subtitle={t('home.live', {
+        riders: sharers === 1 ? t('home.oneRider') : t('home.riders', { n: sharers }),
+        state: low
+          ? t('home.lowConfidence')
+          : t(bus.status === 'delayed' ? 'home.late' : 'home.onTime'),
+      })}
+      right={
+        <EtaText
+          // The list reuses rows: a new bus must not roll on from the last one's minutes.
+          key={arrival.key}
+          variant={low ? 'lowConfidence' : 'live'}
+          minutes={minutesUntil(time, now)}
+          clock={clock}
+        />
+      }
+      onPress={() => onPressBus(bus)}
+    />
+  );
+}

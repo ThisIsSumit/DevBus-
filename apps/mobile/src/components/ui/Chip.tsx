@@ -1,0 +1,207 @@
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { AnimatedPressable, PulseRing, usePressScale } from '@/components/motion';
+import { typeFor } from '@/theme/hindi';
+import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
+
+const FILTER_HEIGHT = 36;
+const MEDIUM_HEIGHT = 38;
+const DOT = 6;
+
+type FilterChipProps = {
+  label: string;
+  selected?: boolean;
+  /** md is the larger chip of recent searches. */
+  size?: 'sm' | 'md';
+  onPress: () => void;
+};
+
+export function FilterChip({ label, selected = false, size = 'sm', onPress }: FilterChipProps) {
+  const press = usePressScale();
+  const medium = size === 'md';
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      hitSlop={(minTouchTarget - (medium ? MEDIUM_HEIGHT : FILTER_HEIGHT)) / 2}
+      onPress={onPress}
+      {...press.handlers}
+      style={[
+        styles.filter,
+        medium && styles.filterMedium,
+        selected && styles.filterSelected,
+        press.style,
+      ]}
+    >
+      <Text
+        style={[
+          typeFor(medium ? type.chipMedium : type.link, label),
+          selected ? styles.filterLabelSelected : styles.filterLabel,
+        ]}
+      >
+        {label}
+      </Text>
+    </AnimatedPressable>
+  );
+}
+
+type LiveBadgeProps = {
+  /** Number of live buses. */
+  count: number;
+  /** The Routes list shows the badge without its dot. */
+  dot?: boolean;
+};
+
+export function LiveBadge({ count, dot = true }: LiveBadgeProps) {
+  const { t } = useTranslation();
+  const label = t('badge.live', { n: count });
+  return (
+    <View
+      accessible
+      accessibilityLabel={count === 1 ? t('badge.oneLiveBus') : t('badge.liveBuses', { n: count })}
+      style={[styles.badge, styles.live]}
+    >
+      {dot ? (
+        <PulseRing color={colors.liveDot} size={DOT}>
+          <View style={styles.dot} />
+        </PulseRing>
+      ) : null}
+      <Text style={[typeFor(type.badge, label), styles.liveColor]}>{label}</Text>
+    </View>
+  );
+}
+
+/** For a bus shared by one rider, e.g. label "LIVE · ~18 min". */
+export function LowConfidenceBadge({ label }: { label: string }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, low confidence`}
+      style={[styles.badge, styles.low]}
+    >
+      <Text style={styles.liveLabel}>{label}</Text>
+    </View>
+  );
+}
+
+/** "scheduled", or "09:50 scheduled" when given a time. */
+export function ScheduledBadge({ time }: { time?: string }) {
+  const { t } = useTranslation();
+  const label = time ? t('badge.scheduledAt', { clock: time }) : t('badge.scheduled');
+  return (
+    <View style={[styles.badge, styles.scheduled]}>
+      <Text style={[typeFor(type.count, label), styles.scheduledLabel]}>{label}</Text>
+    </View>
+  );
+}
+
+const statuses = {
+  onTime: { background: colors.mint, color: colors.pineDark, smallColor: colors.pine },
+  late: { background: colors.lateTint, color: colors.signalText },
+  done: { background: colors.mint, color: colors.pineDark },
+  next: { background: colors.neutral, color: colors.soft },
+  live: { background: colors.sand, color: colors.liveText, smallType: type.badge },
+  notShared: { background: colors.neutral, color: colors.soft },
+} as const;
+
+type StatusPillProps = {
+  status: keyof typeof statuses;
+  /** md is the taller pill used beside "2 riders sharing". */
+  size?: 'sm' | 'md';
+};
+
+export function StatusPill({ status, size = 'sm' }: StatusPillProps) {
+  const { t } = useTranslation();
+  const { background, color, ...tone } = statuses[status];
+  const small = 'smallType' in tone ? tone.smallType : type.count;
+  const label = t(`status.${status}`);
+  return (
+    <View style={[styles.badge, size === 'md' && styles.medium, { backgroundColor: background }]}>
+      <Text
+        style={[
+          typeFor(size === 'md' ? type.chip : small, label),
+          { color: size === 'sm' && 'smallColor' in tone ? tone.smallColor : color },
+        ]}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+const tones = {
+  /** Who is sharing a live bus. */
+  live: { backgroundColor: colors.sand, color: colors.liveText },
+  good: { backgroundColor: colors.mint, color: colors.pineDark },
+  plain: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    color: colors.ink,
+  },
+  /** Low confidence: dashed, like its bus on the map. */
+  uncertain: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    backgroundColor: colors.surface,
+    borderColor: colors.liveBorder,
+    color: colors.liveText,
+  },
+} as const;
+
+/** A fact about a bus. It cannot be pressed. */
+export function InfoChip({ label, tone }: { label: string; tone: keyof typeof tones }) {
+  const { color, ...box } = tones[tone];
+  return (
+    <View style={[styles.info, box]}>
+      <Text style={[typeFor(type.fact, label), { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  filter: {
+    minHeight: FILTER_HEIGHT,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  filterMedium: { minHeight: MEDIUM_HEIGHT },
+  filterSelected: { paddingHorizontal: 13, backgroundColor: colors.ink, borderColor: colors.ink },
+  filterLabel: { color: colors.ink },
+  filterLabelSelected: { color: colors.surface },
+  badge: {
+    minHeight: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    borderRadius: radii.pill,
+  },
+  medium: { minHeight: 30, paddingHorizontal: 10 },
+  info: {
+    minHeight: 30,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+  },
+  live: { backgroundColor: colors.sand },
+  dot: { width: DOT, height: DOT, borderRadius: radii.pill, backgroundColor: colors.liveDot },
+  liveColor: { color: colors.liveText },
+  liveLabel: { ...type.badge, color: colors.liveText },
+  low: {
+    paddingHorizontal: space[2],
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.liveBorder,
+    backgroundColor: colors.surface,
+  },
+  scheduled: { backgroundColor: colors.neutral },
+  scheduledLabel: { color: colors.soft },
+});

@@ -1,0 +1,50 @@
+import { usePathname } from 'expo-router';
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useAppActive } from '@/hooks/useAppActive';
+
+import { refreshAccess } from '../access';
+import { useCurrentArrival } from '../arrival';
+import { useNotificationTaps } from '../hooks/useNotificationTaps';
+import { useTripReminders } from '../hooks/useTripReminders';
+import { useWeeklyReminders } from '../hooks/useWeeklyReminders';
+import { nameChannels } from '../notifications';
+
+import { AccessDialog } from './AccessDialog';
+import { ArrivalAlert } from './ArrivalAlert';
+
+/**
+ * Sits above every screen. While the app is open it lets alerts go off itself; for when it is
+ * closed, it keeps the phone's own alarms up to date.
+ */
+export function AlertCenter() {
+  const { t } = useTranslation();
+  const arrival = useCurrentArrival();
+  const active = useAppActive();
+  // Nothing goes off over the splash screen, which is about to open the next one.
+  const started = usePathname() !== '/';
+
+  useTripReminders(active && started && !arrival);
+  useWeeklyReminders();
+  useNotificationTaps();
+
+  const arrivals = t('notify.arrivals');
+  const late = t('notify.lateChannel');
+  const shown = t('notify.shownChannel');
+  useEffect(() => {
+    nameChannels({ arrivals, late, shown }).catch(() => undefined);
+  }, [arrivals, late, shown]);
+
+  // The rider may have been in the phone's settings.
+  useEffect(() => {
+    if (active) refreshAccess().catch(() => undefined);
+  }, [active]);
+
+  return (
+    <>
+      {arrival ? <ArrivalAlert key={arrival.tripId} {...arrival} /> : null}
+      <AccessDialog />
+    </>
+  );
+}

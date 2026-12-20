@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+apps/mobile/android
+apps/mobile/ios
+packages/db/migrations
+.expo
+.turbo
+dist
+docs
+design
+CLAUDE.md

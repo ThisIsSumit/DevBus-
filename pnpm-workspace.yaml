@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+# One flat node_modules: shorter paths on Windows, and what native builds expect.
+nodeLinker: hoisted
+
+# Its platform binary arrives as a package, so the install script is not needed.
+ignoredBuiltDependencies:
+  - esbuild

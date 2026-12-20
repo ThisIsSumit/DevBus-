@@ -1,0 +1,33 @@
+{
+  "name": "devbus",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "prettier": "@devbus/config/prettier",
+  "scripts": {
+    "mobile": "pnpm --filter @devbus/mobile start",
+    "android": "pnpm --filter @devbus/mobile android",
+    "dev": "turbo run dev --filter=@devbus/api --filter=@devbus/workers",
+    "build": "turbo run build",
+    "lint": "eslint .",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose -f infra/docker-compose.yml up -d --wait",
+    "db:migrate": "pnpm --filter @devbus/db migrate"
+  },
+  "devDependencies": {
+    "@devbus/config": "workspace:*",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "~6.0.3"
+  }
+}
