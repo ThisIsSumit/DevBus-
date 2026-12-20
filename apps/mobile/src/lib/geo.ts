@@ -63,3 +63,27 @@ export function sliceAlong(shape: Position[], distances: number[], from: number,
   });
   return [start, ...between, end];
 }
+
+/** The closest place on a shape: how far along it that is, and how far away. In metres. */
+export function project(shape: Position[], distances: number[], place: Position) {
+  // On a patch of road this small, the earth is flat.
+  const perDegree = radians(1) * EARTH_RADIUS_M;
+  const perDegreeLng = perDegree * Math.cos(radians(place.lat));
+  let closest = { along: 0, off: Infinity };
+  for (let end = 1; end < shape.length; end += 1) {
+    const a = shape[end - 1]!;
+    const b = shape[end]!;
+    const ax = (a.lng - place.lng) * perDegreeLng;
+    const ay = (a.lat - place.lat) * perDegree;
+    const dx = (b.lng - a.lng) * perDegreeLng;
+    const dy = (b.lat - a.lat) * perDegree;
+    const square = dx * dx + dy * dy;
+    const part = square === 0 ? 0 : Math.min(Math.max(-(ax * dx + ay * dy) / square, 0), 1);
+    const off = Math.hypot(ax + dx * part, ay + dy * part);
+    if (off < closest.off) {
+      const from = distances[end - 1] ?? 0;
+      closest = { along: from + ((distances[end] ?? from) - from) * part, off };
+    }
+  }
+  return closest;
+}
