@@ -9,7 +9,7 @@ import { NotoSansDevanagari_600SemiBold } from '@expo-google-fonts/noto-sans-dev
 import { NotoSansDevanagari_700Bold } from '@expo-google-fonts/noto-sans-devanagari/700Bold';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -23,6 +23,21 @@ import { queryClient } from '@/lib/queryClient';
 import { colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+if (__DEV__) {
+  // Shake the phone, or press "m" in the terminal of the dev server.
+  import('expo-dev-client')
+    .then(({ registerDevMenuItems }) =>
+      registerDevMenuItems([
+        {
+          name: 'Replay a trip',
+          callback: () => router.push('/dev/replay'),
+          shouldCollapse: true,
+        },
+      ]),
+    )
+    .catch(() => undefined);
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
