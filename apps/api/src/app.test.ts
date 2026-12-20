@@ -1,58 +1,111 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { errorBody } from '@devbus/shared';
+import type { InjectOptions } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
+import { readEnv } from './env';
 
 // Nothing listens on port 1: these tests need neither PostgreSQL nor Redis.
-const env = {
-  PORT: 0,
+const source = {
+  NODE_ENV: 'test',
+  LOG_LEVEL: 'silent',
   DATABASE_URL: 'postgres://devbus:devbus@127.0.0.1:1/devbus',
   REDIS_URL: 'redis://127.0.0.1:1',
   JWT_SECRET: 'test-secret-that-is-long-enough-123',
+  CORS_ORIGINS: 'https://devbus.example, http://localhost:8081',
 };
 const tripId = '0190b5a4-7c1e-7d3a-9f00-0123456789ab';
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 beforeAll(async () => {
-  app = await buildApp(env, { logger: false });
+  app = await buildApp(readEnv(source));
+  app.get('/broken', async () => {
+    throw new Error('secret detail');
+  });
 });
 afterAll(() => app.close());
 
-it('answers the health check', async () => {
+/** Checks the shape of every error on the way. */
+async function failing(options: InjectOptions | string) {
+  const response = await app.inject(options);
+  return { status: response.statusCode, ...errorBody.strict().parse(response.json()).error };
+}
+
+describe('environment', () => {
+  it('names every variable that is wrong', () => {
+    const { JWT_SECRET: _, ...rest } = source;
+    expect(() => readEnv({ ...rest, REDIS_URL: 'http://redis' })).toThrow(
+      /REDIS_URL[\s\S]*JWT_SECRET/,
+    );
+  });
+
+  it('reads the list of websites', () => {
+    expect(readEnv(source).CORS_ORIGINS).toEqual([
+      'https://devbus.example',
+      'http://localhost:8081',
+    ]);
+    expect(readEnv({ ...source, CORS_ORIGINS: '' }).CORS_ORIGINS).toEqual([]);
+    expect(() => readEnv({ ...source, CORS_ORIGINS: '*' })).toThrow(/CORS_ORIGINS/);
+  });
+});
+
+describe('errors', () => {
+  it('refuses a bad phone number and names the field', async () => {
+    const payload = { phone: '12345' };
+    const error = await failing({ method: 'POST', url: '/v1/auth/otp', payload });
+    expect(error).toMatchObject({ status: 400, code: 'invalid_request' });
+    expect(error.message).toMatch(/^phone: /);
+  });
+
+  it('refuses a body that is not JSON', async () => {
+    const headers = { 'content-type': 'application/json' };
+    const error = await failing({ method: 'POST', url: '/v1/auth/otp', payload: '{', headers });
+    expect(error).toMatchObject({ status: 400, code: 'invalid_request' });
+  });
+
+  it('refuses location points without a token', async () => {
+    const url = `/v1/trips/${tripId}/points`;
+    const error = await failing({ method: 'POST', url, payload: { points: [] } });
+    expect(error).toMatchObject({ status: 401, code: 'unauthorized' });
+  });
+
+  it('checks the points of a signed-in rider', async () => {
+    const token = app.jwt.sign({ sub: 'user-1', role: 'rider' });
+    const error = await failing({
+      method: 'POST',
+      url: `/v1/trips/${tripId}/points`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { points: [] },
+    });
+    expect(error).toMatchObject({ status: 400, code: 'invalid_request' });
+  });
+
+  it('says which endpoints are not built, and which do not exist', async () => {
+    const live = `/v1/routes/${tripId}/live`;
+    expect(await failing(live)).toMatchObject({ status: 501, code: 'not_built' });
+    expect(await failing('/v1/nothing')).toMatchObject({ status: 404, code: 'not_found' });
+  });
+
+  it('keeps the details of an unexpected failure to itself', async () => {
+    const error = await failing('/broken');
+    expect(error).toEqual({ status: 500, code: 'internal', message: 'Something went wrong' });
+  });
+});
+
+it('sends security headers, and lets in only the listed websites', async () => {
+  const from = (origin: string) => app.inject({ url: '/v1/routes', headers: { origin } });
+  const allowed = await from('https://devbus.example');
+  expect(allowed.headers).toMatchObject({
+    'access-control-allow-origin': 'https://devbus.example',
+    'x-content-type-options': 'nosniff',
+    'x-request-id': expect.any(String),
+  });
+  const other = await from('https://other.example');
+  expect(other.headers['access-control-allow-origin']).toBeUndefined();
+});
+
+it('reports the database and Redis as down', async () => {
   const response = await app.inject('/health');
-  expect(response.json()).toEqual({ ok: true });
-});
-
-it('refuses a bad phone number and names the field', async () => {
-  const response = await app.inject({
-    method: 'POST',
-    url: '/v1/auth/otp',
-    payload: { phone: '12345' },
-  });
-  expect(response.statusCode).toBe(400);
-  expect(response.json().issues[0].path).toBe('phone');
-});
-
-it('refuses location points without a token', async () => {
-  const response = await app.inject({
-    method: 'POST',
-    url: `/v1/trips/${tripId}/points`,
-    payload: { points: [] },
-  });
-  expect(response.statusCode).toBe(401);
-});
-
-it('checks the points of a signed-in rider', async () => {
-  const token = app.jwt.sign({ sub: 'user-1', role: 'rider' });
-  const response = await app.inject({
-    method: 'POST',
-    url: `/v1/trips/${tripId}/points`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { points: [] },
-  });
-  expect(response.statusCode).toBe(400);
-});
-
-it('says which endpoints are not built', async () => {
-  const response = await app.inject('/v1/routes');
-  expect(response.statusCode).toBe(501);
+  expect(response.statusCode).toBe(503);
+  expect(response.json()).toEqual({ status: 'down', checks: { db: 'down', redis: 'down' } });
 });

@@ -1,5 +1,6 @@
+import type { JoinBody } from '@devbus/shared';
+
 import { notBuilt } from '../../errors';
-import type { JoinBody } from './schema';
 
 /** Starts sharing on a trip. */
 export async function joinTrip(_userId: string, _body: JoinBody) {

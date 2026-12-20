@@ -1,7 +1,8 @@
+import { idParams, locationBatch } from '@devbus/shared';
 import type { FastifyPluginAsync } from 'fastify';
 
+import { parse } from '../../errors';
 import { signedIn } from '../../plugins/auth';
-import { locationBatch, pointParams } from './schema';
 import { addPoints } from './service';
 
 export const pointRoutes: FastifyPluginAsync = async (app) => {
@@ -10,8 +11,8 @@ export const pointRoutes: FastifyPluginAsync = async (app) => {
   app.post('/trips/:id/points', async (request) =>
     addPoints(
       request.user.sub,
-      pointParams.parse(request.params).id,
-      locationBatch.parse(request.body),
+      parse(idParams, request.params).id,
+      parse(locationBatch, request.body),
     ),
   );
 };

@@ -1,5 +1,6 @@
+import type { AlertBody } from '@devbus/shared';
+
 import { notBuilt } from '../../errors';
-import type { AlertBody } from './schema';
 
 /** Saves an alert. */
 export async function createAlert(_userId: string, _body: AlertBody) {

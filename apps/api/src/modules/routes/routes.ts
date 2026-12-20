@@ -1,12 +1,11 @@
+import { idParams } from '@devbus/shared';
 import type { FastifyPluginAsync } from 'fastify';
 
-import { routeParams } from './schema';
+import { parse } from '../../errors';
 import { getLiveBuses, getRoute, listRoutes } from './service';
 
 export const routeRoutes: FastifyPluginAsync = async (app) => {
   app.get('/routes', async () => listRoutes());
-  app.get('/routes/:id', async (request) => getRoute(routeParams.parse(request.params).id));
-  app.get('/routes/:id/live', async (request) =>
-    getLiveBuses(routeParams.parse(request.params).id),
-  );
+  app.get('/routes/:id', async (request) => getRoute(parse(idParams, request.params).id));
+  app.get('/routes/:id/live', async (request) => getLiveBuses(parse(idParams, request.params).id));
 };

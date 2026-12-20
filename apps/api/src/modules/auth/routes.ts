@@ -1,6 +1,8 @@
+import { sendCodeBody, verifyCodeBody } from '@devbus/shared';
 import type { FastifyPluginAsync } from 'fastify';
 
-import { sendCodeBody, verifyCodeBody } from './schema';
+import { parse } from '../../errors';
+
 import { sendCode, verifyCode } from './service';
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
@@ -8,10 +10,10 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   const limit = { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } };
 
   app.post('/auth/otp', limit, async (request, reply) => {
-    await sendCode(sendCodeBody.parse(request.body));
+    await sendCode(parse(sendCodeBody, request.body));
     return reply.code(204).send();
   });
   app.post('/auth/verify', limit, async (request) =>
-    verifyCode(verifyCodeBody.parse(request.body)),
+    verifyCode(parse(verifyCodeBody, request.body)),
   );
 };

@@ -1,7 +1,13 @@
+import { randomUUID } from 'node:crypto';
+
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
 import Fastify from 'fastify';
 
 import type { Env } from './env';
-import { handleErrors } from './errors';
+import { handleErrors, handleNotFound } from './errors';
+import { healthRoute } from './health';
+import { loggerOptions } from './logger';
 import { alertRoutes } from './modules/alerts/routes';
 import { authRoutes } from './modules/auth/routes';
 import { pointRoutes } from './modules/points/routes';
@@ -15,17 +21,31 @@ import { rateLimitPlugin } from './plugins/rate-limit';
 import { redisPlugin } from './plugins/redis';
 
 /** The whole API without listening on a port, so tests can call it directly. */
-export async function buildApp(env: Env, { logger = true } = {}) {
-  const app = Fastify({ logger });
+export async function buildApp(env: Env) {
+  const app = Fastify({
+    logger: loggerOptions(env),
+    trustProxy: (_address, hop) => hop < env.TRUST_PROXY,
+    genReqId: () => randomUUID(),
+  });
   handleErrors(app);
+  // To find a request someone reports in the logs.
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+  });
 
+  await app.register(helmet);
+  await app.register(cors, {
+    origin: env.CORS_ORIGINS,
+    methods: ['GET', 'POST', 'DELETE'],
+    exposedHeaders: ['x-request-id'],
+  });
   await app.register(dbPlugin, { url: env.DATABASE_URL });
   await app.register(redisPlugin, { url: env.REDIS_URL });
   await app.register(authPlugin, { secret: env.JWT_SECRET });
   await app.register(rateLimitPlugin);
+  handleNotFound(app);
 
-  app.get('/health', async () => ({ ok: true }));
-
+  await app.register(healthRoute);
   await app.register(
     async (v1) => {
       await v1.register(authRoutes);
