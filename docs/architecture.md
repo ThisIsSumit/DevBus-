@@ -28,10 +28,11 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | users | id, phone\_hash, name, role (rider, conductor, admin), lang, created\_at | Phone OTP login; phone stored hashed |
+| sessions | id, user\_id, token\_hash, previous\_hash, expires\_at, created\_at | One per signed-in phone; refresh tokens stored hashed |
 | routes | id, code, name\_en, name\_hi, shape (LineString), length\_m, active | Shape drawn once from a real trip |
 | stops | id, name\_en, name\_hi, location (Point) | Shared across routes |
 | route\_stops | route\_id, stop\_id, seq, distance\_along\_m | Distance along the shape drives progress and ETA |
-| scheduled\_trips | id, route\_id, depart\_time, days\_of\_week, operator\_note | From the published timetable |
+| scheduled\_trips | id, route\_id, direction (outbound, inbound), depart\_time, days\_of\_week, operator\_note | From the published timetable; a route is used both ways |
 | trips | id, scheduled\_trip\_id, service\_date, status (scheduled, live, completed, cancelled), started\_at, ended\_at | One row per actual run of a bus |
 | trip\_riders | trip\_id, user\_id, mode (rider, conductor), joined\_at, left\_at, trust\_score | Who shared on this trip |
 | location\_points | trip\_id, user\_id, recorded\_at, location (Point), accuracy\_m, speed, heading | Partitioned by day; deleted after 30 days |
@@ -52,6 +53,8 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | Method and path | Purpose |
 | --- | --- |
 | POST /auth/otp, POST /auth/verify | Phone OTP sign-in, returns JWT + refresh token |
+| POST /auth/refresh | New JWT and new refresh token for the old one |
+| DELETE /me | Delete the account and all its location points |
 | GET /routes, GET /routes/{id} | Routes with shape and stops |
 | GET /stops/nearby?lat&lng | Stops within 2 km |
 | GET /routes/{id}/live | Live buses + ETAs on a route |

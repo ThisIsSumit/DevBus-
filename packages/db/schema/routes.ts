@@ -1,7 +1,9 @@
+import { DIRECTIONS } from '@devbus/shared';
 import {
   boolean,
   index,
   integer,
+  pgEnum,
   pgTable,
   primaryKey,
   smallint,
@@ -12,16 +14,23 @@ import {
 
 import { lineString, point } from './columns';
 
-export const routes = pgTable('routes', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  code: text('code').notNull().unique(),
-  nameEn: text('name_en').notNull(),
-  nameHi: text('name_hi').notNull(),
-  /** Drawn once from a real trip. */
-  shape: lineString('shape').notNull(),
-  lengthM: integer('length_m').notNull(),
-  active: boolean('active').notNull().default(true),
-});
+export const directionEnum = pgEnum('direction', DIRECTIONS);
+
+export const routes = pgTable(
+  'routes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull().unique(),
+    /** Both towns, in the order of the shape: "Hamirpur ↔ Una". The API reads them from here. */
+    nameEn: text('name_en').notNull(),
+    nameHi: text('name_hi').notNull(),
+    /** Drawn once from a real trip. Buses use it both ways: see `direction`. */
+    shape: lineString('shape').notNull(),
+    lengthM: integer('length_m').notNull(),
+    active: boolean('active').notNull().default(true),
+  },
+  (table) => [index('routes_shape_idx').using('gist', table.shape)],
+);
 
 export const stops = pgTable(
   'stops',
@@ -44,7 +53,7 @@ export const routeStops = pgTable(
       .notNull()
       .references(() => stops.id),
     seq: smallint('seq').notNull(),
-    /** Along the shape; drives progress and ETA. */
+    /** From the start of the shape, in both directions; drives progress and ETA. */
     distanceAlongM: integer('distance_along_m').notNull(),
   },
   (table) => [
@@ -60,7 +69,9 @@ export const scheduledTrips = pgTable(
     routeId: uuid('route_id')
       .notNull()
       .references(() => routes.id, { onDelete: 'cascade' }),
-    /** India time. */
+    /** outbound follows the shape from its first point, inbound comes back. */
+    direction: directionEnum('direction').notNull().default('outbound'),
+    /** India time, from the first stop in this direction. */
     departTime: timeOfDay('depart_time').notNull(),
     /** 1 is Monday, 7 is Sunday. */
     daysOfWeek: smallint('days_of_week').array().notNull(),

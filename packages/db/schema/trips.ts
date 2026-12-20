@@ -55,8 +55,9 @@ export const tripRiders = pgTable(
 );
 
 /**
- * Partitioned by day and deleted after 30 days. Drizzle cannot express partitions, so the
- * PARTITION BY clause is added by hand in the first migration.
+ * Partitioned by day and deleted after 30 days. Drizzle cannot express partitions, so
+ * the first migration has PARTITION BY and create_location_partitions() added by hand. The cleanup
+ * worker has to call that function every day.
  */
 export const locationPoints = pgTable(
   'location_points',
@@ -73,6 +74,7 @@ export const locationPoints = pgTable(
     // Also refuses the same point sent twice.
     primaryKey({ columns: [table.userId, table.recordedAt] }),
     index('location_points_trip_idx').on(table.tripId, table.recordedAt),
+    index('location_points_location_idx').using('gist', table.location),
   ],
 );
 

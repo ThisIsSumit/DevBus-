@@ -1,5 +1,5 @@
 {
-  "id": "42c6bbf2-95be-4566-8b7a-64fd1495e218",
+  "id": "1cedaac8-3a5c-47b2-91d4-332328d29337",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -141,7 +141,23 @@
           "default": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "routes_shape_idx": {
+          "name": "routes_shape_idx",
+          "columns": [
+            {
+              "expression": "shape",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gist",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
@@ -457,6 +473,21 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
+          "with": {}
+        },
+        "location_points_location_idx": {
+          "name": "location_points_location_idx",
+          "columns": [
+            {
+              "expression": "location",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gist",
           "with": {}
         }
       },

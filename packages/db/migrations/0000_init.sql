@@ -59,9 +59,6 @@ CREATE TABLE "location_points" (
 	CONSTRAINT "location_points_user_id_recorded_at_pk" PRIMARY KEY("user_id","recorded_at")
 ) PARTITION BY RANGE ("recorded_at");
 --> statement-breakpoint
--- Holds every point until the cleanup worker makes one partition per day.
-CREATE TABLE "location_points_default" PARTITION OF "location_points" DEFAULT;
---> statement-breakpoint
 CREATE TABLE "reports" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"trip_id" uuid NOT NULL,
@@ -135,8 +132,35 @@ ALTER TABLE "trip_riders" ADD CONSTRAINT "trip_riders_user_id_users_id_fk" FOREI
 ALTER TABLE "trips" ADD CONSTRAINT "trips_scheduled_trip_id_scheduled_trips_id_fk" FOREIGN KEY ("scheduled_trip_id") REFERENCES "public"."scheduled_trips"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "devices" ADD CONSTRAINT "devices_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "route_stops_stop_idx" ON "route_stops" USING btree ("stop_id");--> statement-breakpoint
+CREATE INDEX "routes_shape_idx" ON "routes" USING gist ("shape");--> statement-breakpoint
 CREATE INDEX "scheduled_trips_route_idx" ON "scheduled_trips" USING btree ("route_id");--> statement-breakpoint
 CREATE INDEX "stops_location_idx" ON "stops" USING gist ("location");--> statement-breakpoint
 CREATE INDEX "location_points_trip_idx" ON "location_points" USING btree ("trip_id","recorded_at");--> statement-breakpoint
+CREATE INDEX "location_points_location_idx" ON "location_points" USING gist ("location");--> statement-breakpoint
 CREATE INDEX "stop_alerts_trip_idx" ON "stop_alerts" USING btree ("trip_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "trips_run_idx" ON "trips" USING btree ("scheduled_trip_id","service_date");
+CREATE UNIQUE INDEX "trips_run_idx" ON "trips" USING btree ("scheduled_trip_id","service_date");--> statement-breakpoint
+-- Catches points of days without a partition of their own, so none is ever refused.
+CREATE TABLE "location_points_default" PARTITION OF "location_points" DEFAULT;--> statement-breakpoint
+-- One partition for each day (UTC) of location_points. Days that have one already are left alone,
+-- and so are days whose points are in the default partition: PostgreSQL cannot move them.
+CREATE FUNCTION create_location_partitions(first_day date, days integer) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+	day date;
+BEGIN
+	FOR day IN SELECT first_day + n FROM generate_series(0, days - 1) AS n LOOP
+		BEGIN
+			EXECUTE format(
+				'CREATE TABLE IF NOT EXISTS %I PARTITION OF location_points FOR VALUES FROM (%L) TO (%L)',
+				'location_points_' || to_char(day, 'YYYYMMDD'),
+				to_char(day, 'YYYY-MM-DD') || ' 00:00:00+00',
+				to_char(day + 1, 'YYYY-MM-DD') || ' 00:00:00+00'
+			);
+		EXCEPTION WHEN check_violation THEN
+			RAISE WARNING 'location_points: % stays in the default partition', day;
+		END;
+	END LOOP;
+END
+$$;--> statement-breakpoint
+-- From yesterday, as phones send late points too.
+SELECT create_location_partitions((now() AT TIME ZONE 'UTC')::date - 1, 9);

@@ -1,5 +1,5 @@
 import { USER_ROLES } from '@devbus/shared';
-import { pgEnum, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
+import { index, pgEnum, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
 
 import { time } from './columns';
 
@@ -7,13 +7,30 @@ export const userRoleEnum = pgEnum('user_role', USER_ROLES);
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
-  /** The number itself is never stored. */
+  /** Salted: see apps/api/src/modules/auth/codes.ts. The number itself is never stored. */
   phoneHash: text('phone_hash').notNull().unique(),
   name: text('name'),
   role: userRoleEnum('role').notNull().default('rider'),
   lang: text('lang').notNull().default('en'),
   createdAt: time('created_at').notNull().defaultNow(),
 });
+
+/** One row for each phone that is signed in. Only hashes, so a copy of the table opens nothing. */
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    /** Still good once: the phone may never have received the newer token. */
+    previousHash: text('previous_hash'),
+    expiresAt: time('expires_at').notNull(),
+    createdAt: time('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('sessions_user_idx').on(table.userId)],
+);
 
 export const devices = pgTable(
   'devices',
