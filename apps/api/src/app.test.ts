@@ -12,6 +12,7 @@ const source = {
   DATABASE_URL: 'postgres://devbus:devbus@127.0.0.1:1/devbus',
   REDIS_URL: 'redis://127.0.0.1:1',
   JWT_SECRET: 'test-secret-that-is-long-enough-123',
+  PHONE_SALT: 'test-salt-that-is-long-enough-12345',
   CORS_ORIGINS: 'https://devbus.example, http://localhost:8081',
 };
 const tripId = '0190b5a4-7c1e-7d3a-9f00-0123456789ab';
@@ -39,6 +40,13 @@ describe('environment', () => {
     );
   });
 
+  it('makes production name its SMS provider', () => {
+    const production = { ...source, NODE_ENV: 'production' };
+    expect(() => readEnv(production)).toThrow(/SMS_PROVIDER/);
+    expect(readEnv({ ...production, SMS_PROVIDER: 'console' }).SMS_PROVIDER).toBe('console');
+    expect(readEnv(source).SMS_PROVIDER).toBe('console');
+  });
+
   it('reads the list of websites', () => {
     expect(readEnv(source).CORS_ORIGINS).toEqual([
       'https://devbus.example',
@@ -61,6 +69,17 @@ describe('errors', () => {
     const headers = { 'content-type': 'application/json' };
     const error = await failing({ method: 'POST', url: '/v1/auth/otp', payload: '{', headers });
     expect(error).toMatchObject({ status: 400, code: 'invalid_request' });
+  });
+
+  it('sends no code while Redis cannot count them', async () => {
+    const payload = { phone: '9876543210' };
+    const error = await failing({ method: 'POST', url: '/v1/auth/otp', payload });
+    expect(error.status).toBeGreaterThanOrEqual(500);
+  });
+
+  it('refuses to delete an account without a token', async () => {
+    const error = await failing({ method: 'DELETE', url: '/v1/me' });
+    expect(error).toMatchObject({ status: 401, code: 'unauthorized' });
   });
 
   it('refuses location points without a token', async () => {

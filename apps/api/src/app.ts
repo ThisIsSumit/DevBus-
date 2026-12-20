@@ -19,9 +19,10 @@ import { authPlugin } from './plugins/auth';
 import { dbPlugin } from './plugins/db';
 import { rateLimitPlugin } from './plugins/rate-limit';
 import { redisPlugin } from './plugins/redis';
+import { createSmsProvider, type SmsProvider } from './sms';
 
 /** The whole API without listening on a port, so tests can call it directly. */
-export async function buildApp(env: Env) {
+export async function buildApp(env: Env, sms?: SmsProvider) {
   const app = Fastify({
     logger: loggerOptions(env),
     trustProxy: (_address, hop) => hop < env.TRUST_PROXY,
@@ -48,7 +49,10 @@ export async function buildApp(env: Env) {
   await app.register(healthRoute);
   await app.register(
     async (v1) => {
-      await v1.register(authRoutes);
+      await v1.register(authRoutes, {
+        phoneSalt: env.PHONE_SALT,
+        sms: sms ?? createSmsProvider(env, app.log),
+      });
       await v1.register(routeRoutes);
       await v1.register(stopRoutes);
       await v1.register(tripRoutes);
