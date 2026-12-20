@@ -1,31 +1,105 @@
+import { errorBody, session, type ErrorCode, type Session } from '@devbus/shared';
 import type { z } from 'zod';
 
+import { clearSession, getSession, saveSession } from './session';
+
+/** A weak network can leave a request hanging for minutes. */
+const PATIENCE_MS = 15_000;
+
 export class ApiError extends Error {
-  constructor(readonly status: number) {
-    super(`API answered ${status}`);
+  constructor(
+    readonly status: number,
+    /** Missing when the answer did not come from our API, as from a proxy. */
+    readonly code?: ErrorCode,
+    message = `API answered ${status}`,
+  ) {
+    super(message);
     this.name = 'ApiError';
   }
 }
 
-/** Calls the API and checks the answer against a schema from @devbus/shared. */
+type Options = { body?: unknown; method?: 'GET' | 'POST' | 'DELETE' };
+type Path = `/v1/${string}`;
+
+/** Calls the API and checks the answer against a schema. Use z.void() when there is no answer. */
 export async function api<Schema extends z.ZodType>(
-  path: `/v1/${string}`,
+  path: Path,
   schema: Schema,
-  { token, body, method = body === undefined ? 'GET' : 'POST' }: ApiOptions = {},
+  { token, body, method = body === undefined ? 'GET' : 'POST' }: Options & { token?: string } = {},
 ): Promise<z.infer<Schema>> {
-  const response = await fetch(baseUrl() + path, {
-    method,
-    headers: {
-      ...(body === undefined ? null : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : null),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) throw new ApiError(response.status);
-  return schema.parse(await response.json());
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PATIENCE_MS);
+  try {
+    const response = await fetch(baseUrl() + path, {
+      method,
+      headers: {
+        ...(body === undefined ? null : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : null),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw await readError(response);
+    return schema.parse(response.status === 204 ? undefined : await response.json());
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-type ApiOptions = { token?: string; body?: unknown; method?: 'GET' | 'POST' | 'DELETE' };
+/** The same for a signed-in rider. An access token that has run out is renewed on the way. */
+export async function signedInApi<Schema extends z.ZodType>(
+  path: Path,
+  schema: Schema,
+  options?: Options,
+): Promise<z.infer<Schema>> {
+  const { accessToken } = await requireSession();
+  try {
+    return await api(path, schema, { ...options, token: accessToken });
+  } catch (error) {
+    if (!isSignedOut(error)) throw error;
+  }
+  const renewed = await renew(accessToken);
+  return api(path, schema, { ...options, token: renewed.accessToken });
+}
+
+let renewing: Promise<Session> | undefined;
+
+/** One at a time: each refresh token works once, and several requests can find out together. */
+function renew(expired: string) {
+  renewing ??= renewSession(expired).finally(() => {
+    renewing = undefined;
+  });
+  return renewing;
+}
+
+async function renewSession(expired: string) {
+  const current = await requireSession();
+  // Renewed for another request while this one was on its way.
+  if (current.accessToken !== expired) return current;
+  try {
+    const { refreshToken } = current;
+    const next = await api('/v1/auth/refresh', session, { body: { refreshToken } });
+    await saveSession(next);
+    return next;
+  } catch (error) {
+    // Only when the server says so. Without a network the rider stays signed in.
+    if (isSignedOut(error)) await clearSession();
+    throw error;
+  }
+}
+
+async function requireSession() {
+  const current = await getSession();
+  if (!current) throw new ApiError(401, 'unauthorized', 'Not signed in');
+  return current;
+}
+
+const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+async function readError(response: Response) {
+  const { data } = errorBody.safeParse(await response.json().catch(() => undefined));
+  return new ApiError(response.status, data?.error.code, data?.error.message);
+}
 
 /** Set in apps/mobile/.env. On a phone, use the computer's network address, not localhost. */
 export function baseUrl() {

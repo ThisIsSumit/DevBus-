@@ -56,6 +56,8 @@ const config: ExpoConfig = {
       },
     ],
     ['react-native-maps', { androidGoogleMapsApiKey: mapsKey, iosGoogleMapsApiKey: mapsKey }],
+    // Keeps the tokens out of Android's backups: another phone could not decrypt them.
+    ['expo-secure-store', { faceIDPermission: false }],
     'expo-dev-client',
     'expo-font',
     'expo-sqlite',

@@ -42,7 +42,6 @@ export function OtpScreen({ phone }: { phone: string }) {
     busy.current = true;
     setVerifying(true);
     try {
-      // Phase 4: keep the returned session in secure storage.
       await authService.verifyCode(phone, value);
       if (mounted.current) finish();
     } catch (error) {
