@@ -17,8 +17,11 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "db:up": "docker compose -f infra/docker-compose.yml up -d --wait",
-    "db:migrate": "pnpm --filter @devbus/db migrate"
+    "db:up": "docker compose -f infra/docker-compose.yml up -d --wait postgres redis",
+    "db:migrate": "pnpm --filter @devbus/db migrate",
+    "db:seed": "pnpm --filter @devbus/api seed",
+    "stack:up": "docker compose -f infra/docker-compose.yml up -d --build --wait",
+    "stack:down": "docker compose -f infra/docker-compose.yml down"
   },
   "devDependencies": {
     "@devbus/config": "workspace:*",

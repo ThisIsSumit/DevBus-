@@ -1,0 +1,25 @@
+{
+  "start": {
+    "code": "HMR",
+    "en": "Hamirpur",
+    "hi": "हमीरपुर"
+  },
+  "end": {
+    "code": "CHD",
+    "en": "Chandigarh",
+    "hi": "चंडीगढ़"
+  },
+  "note": "Sample timetable",
+  "departures": [
+    {
+      "direction": "outbound",
+      "daysOfWeek": [1, 2, 3, 4, 5, 6, 7],
+      "times": ["04:45", "06:15", "08:00", "09:50", "12:15", "14:30", "17:45", "21:00"]
+    },
+    {
+      "direction": "inbound",
+      "daysOfWeek": [1, 2, 3, 4, 5, 6, 7],
+      "times": ["05:15", "07:10", "09:20", "11:45", "14:00", "16:20", "19:30", "22:15"]
+    }
+  ]
+}

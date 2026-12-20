@@ -1,0 +1,25 @@
+{
+  "start": {
+    "code": "HMR",
+    "en": "Hamirpur",
+    "hi": "हमीरपुर"
+  },
+  "end": {
+    "code": "DSL",
+    "en": "Dharamshala",
+    "hi": "धर्मशाला"
+  },
+  "note": "Sample timetable",
+  "departures": [
+    {
+      "direction": "outbound",
+      "daysOfWeek": [1, 2, 3, 4, 5, 6, 7],
+      "times": ["06:00", "07:45", "09:30", "11:15", "13:40", "15:50", "17:30"]
+    },
+    {
+      "direction": "inbound",
+      "daysOfWeek": [1, 2, 3, 4, 5, 6, 7],
+      "times": ["05:30", "07:20", "08:10", "10:30", "12:50", "15:00", "17:10"]
+    }
+  ]
+}
