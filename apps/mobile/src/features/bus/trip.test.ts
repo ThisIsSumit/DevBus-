@@ -1,0 +1,73 @@
+import type { LiveBus } from '@devbus/shared';
+import { describe, expect, it } from 'vitest';
+
+import { routes } from '../../../mocks/routes';
+
+import { confidenceLevel, destinationOf, formatCountdown, stopsOnTrip } from './trip';
+
+const route = routes.find(({ id }) => id === 'una')!;
+const HAMIRPUR = 'hamirpur-bus-stand';
+const UNA = 'una-bus-stand';
+
+/** Between the first two stops of its trip. */
+function bus(direction: LiveBus['direction'], confidence = 0.9): LiveBus {
+  const ids = route.stops.map(({ id }) => id);
+  if (direction === 'inbound') ids.reverse();
+  const [first, ...ahead] = ids;
+  return {
+    routeId: route.id,
+    scheduledTripId: 'trip',
+    direction,
+    status: 'live',
+    fullness: null,
+    position: {
+      tripId: 'una-x-1',
+      lat: 31.5,
+      lng: 76.4,
+      heading: 0,
+      distanceAlong: 100,
+      speed: 10,
+      sharers: 2,
+      confidence,
+      updatedAt: '2026-01-17T04:05:00.000Z',
+    },
+    etas: Object.fromEntries(ahead.map((id) => [id, '2026-01-17T04:12:00.000Z'])),
+    passedAt: { [first!]: '2026-01-17T03:00:00.000Z' },
+  };
+}
+
+describe('a trip', () => {
+  it('lists the stops in the order the bus reaches them', () => {
+    const inbound = stopsOnTrip(route, bus('inbound'));
+    expect(inbound[0]).toMatchObject({ passed: true, time: Date.parse('2026-01-17T03:00:00Z') });
+    expect(inbound[0]?.stop.id).toBe(UNA);
+    expect(inbound.at(-1)?.stop.id).toBe(HAMIRPUR);
+    expect(inbound.filter(({ passed }) => passed)).toHaveLength(1);
+    expect(stopsOnTrip(route, bus('outbound'))[0]?.stop.id).toBe(HAMIRPUR);
+    // The route itself is shared with every other screen.
+    expect(route.stops[0]?.id).toBe(HAMIRPUR);
+  });
+
+  it('counts down to your stop, or to the last one when the bus is not coming to you', () => {
+    const towards = destinationOf(stopsOnTrip(route, bus('inbound')), HAMIRPUR);
+    expect(towards).toMatchObject({ reason: 'arrives', stop: { id: HAMIRPUR } });
+    const away = destinationOf(stopsOnTrip(route, bus('outbound')), HAMIRPUR);
+    expect(away).toMatchObject({ reason: 'leftYours', stop: { id: UNA } });
+    const elsewhere = destinationOf(stopsOnTrip(route, bus('outbound')), 'mandi-bus-stand');
+    expect(elsewhere).toMatchObject({ reason: 'lastStop', stop: { id: UNA } });
+  });
+
+  it('names the confidence', () => {
+    expect([0.4, 0.6, 0.9].map((value) => confidenceLevel(bus('inbound', value)))).toEqual([
+      'low',
+      'medium',
+      'high',
+    ]);
+  });
+
+  it('formats the countdown', () => {
+    expect(formatCountdown(418_900)).toBe('06:58');
+    expect(formatCountdown(3_600_000)).toBe('1:00:00');
+    expect(formatCountdown(-5)).toBe('00:00');
+  });
+});

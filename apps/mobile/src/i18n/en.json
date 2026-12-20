@@ -1,0 +1,359 @@
+{
+  "consent": {
+    "title": "Share the bus,\nnot yourself.",
+    "body": "When you’re on a bus, your phone can show everyone waiting where it is.",
+    "duringTrip": "Only during your trip",
+    "duringTripDetail": "Starts when you tap, stops at your stop.",
+    "neverYou": "Others see the bus, never you",
+    "neverYouDetail": "No name or profile on the map.",
+    "deleted": "Deleted after 30 days",
+    "deletedDetail": "Only anonymous travel times are kept.",
+    "allow": "Allow while sharing",
+    "look": "Just look at buses for now"
+  },
+  "locationOff": {
+    "title": "No problem,\nlocation is off.",
+    "body": "You can still look at buses. To share the one you’re on, turn location on in Settings.",
+    "step": "Open Permissions, then Location",
+    "stepDetail": "Choose “While using the app”.",
+    "openSettings": "Open settings"
+  },
+  "tabs": {
+    "map": "Map",
+    "routes": "Routes",
+    "alerts": "Alerts",
+    "me": "Me"
+  },
+  "eta": {
+    "min": "min",
+    "scheduledLabel": "Scheduled at {{clock}}",
+    "liveLabel": "{{minutes}} min, at {{clock}}. Live",
+    "lowConfidenceLabel": "About {{minutes}} min, at {{clock}}. Live, low confidence"
+  },
+  "home": {
+    "search": "Where are you going?",
+    "profile": "Your impact and settings",
+    "nearYou": "Near you",
+    "you": "You · {{stop}}",
+    "recenter": "Back to your stop",
+    "next": "Next at {{stop}}",
+    "oneBus": "1 bus",
+    "buses": "{{n}} buses",
+    "none": "No buses in the next 24 hours.",
+    "from": "From {{town}}",
+    "to": "To {{town}}",
+    "through": "{{from}} → {{to}}",
+    "busLabel": "Bus {{title}}, live",
+    "oneRider": "1 rider",
+    "riders": "{{n}} riders",
+    "live": "Live · {{riders}} · {{state}}",
+    "onTime": "on time",
+    "late": "running late",
+    "lowConfidence": "low confidence",
+    "scheduled": "Scheduled · nobody sharing yet",
+    "tomorrow": "Scheduled · tomorrow",
+    "noMapKey": "The map needs a Google Maps key. See GOOGLE_MAPS_API_KEY in apps/mobile/.env.example."
+  },
+  "badge": {
+    "live": "{{n}} live",
+    "oneLiveBus": "1 live bus",
+    "liveBuses": "{{n}} live buses",
+    "scheduled": "scheduled",
+    "scheduledAt": "{{clock}} scheduled"
+  },
+  "search": {
+    "label": "Search for a stop or a route",
+    "back": "Back",
+    "mic": "Search by voice",
+    "micTitle": "Speak your stop",
+    "micHint": "Tap the microphone on your keyboard, then say its name.",
+    "nearMe": "Stops near me",
+    "finding": "Finding stops near you…",
+    "locationOff": "Location is off, so stops near you can’t be found.",
+    "openSettings": "Open settings",
+    "notFound": "Couldn’t find where you are. Try again, or type a stop.",
+    "stops": "Stops",
+    "routes": "Routes",
+    "recent": "Recent",
+    "noBuses": "no buses in the next hour",
+    "oneBus": "1 bus in the next hour",
+    "buses": "{{n}} buses in the next hour",
+    "metres": "{{n}} m away",
+    "kilometres": "{{n}} km away",
+    "liveNext": "Next live bus reaches you in {{minutes}} min",
+    "departure": "Next departure {{clock}} · scheduled",
+    "arrival": "Next bus reaches you at {{clock}} · scheduled",
+    "tomorrow": "tomorrow {{clock}}",
+    "noResults": "No stop or route matches “{{text}}”."
+  },
+  "status": {
+    "onTime": "On time",
+    "late": "Running late",
+    "done": "Done",
+    "next": "Next",
+    "live": "Live",
+    "notShared": "Not shared"
+  },
+  "timeline": {
+    "passed": "passed",
+    "current": "live",
+    "next": "ahead",
+    "yourStop": "your stop"
+  },
+  "bus": {
+    "back": "Back",
+    "share": "Send this bus to someone",
+    "updated": "Live · updated {{n}} s ago",
+    "stale": "Last seen {{n}} min ago",
+    "arrives": "Arrives at your stop in",
+    "leftYours": "Left your stop · at its last stop in",
+    "lastStop": "Arrives at its last stop in",
+    "arrivalLabel": "{{label}} {{minutes}} min, at {{clock}}, {{stop}}. Live, {{confidence}}",
+    "oneSharing": "1 rider sharing",
+    "sharing": "{{n}} riders sharing",
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    },
+    "fullness": {
+      "seatsFree": "Seats: a few free",
+      "standing": "Standing room only",
+      "packed": "Packed"
+    },
+    "alert": "Alert me {{n}} min before",
+    "alertOff": "Off · tap to get a buzz",
+    "alertOn": "On · buzz at {{clock}}",
+    "alertTooLate": "Already less than {{n}} min away",
+    "moreAlerts": "More alert options",
+    "here": "Bus is here",
+    "speed": "{{n}} km/h",
+    "stopped": "Stopped",
+    "onThisBus": "I’m on this bus",
+    "report": "Report a problem with this bus",
+    "loading": "Finding this bus…",
+    "ended": "This trip has ended",
+    "endedDetail": "The bus reached its last stop, or nobody on it is sharing any more.",
+    "nextBuses": "See the next buses",
+    "failed": "Couldn’t load this bus",
+    "failedDetail": "Check your connection, then try again.",
+    "retry": "Try again",
+    "shareText": "Bus from {{from}} to {{to}}: at {{stop}} around {{clock}}. Live on DevBus."
+  },
+  "sheet": {
+    "close": "Close"
+  },
+  "setAlert": {
+    "title": "When should we buzz you?",
+    "subtitle": "{{bus}} · {{stop}} · arrives {{clock}}",
+    "away": "min away",
+    "late": "Also tell me if it’s late",
+    "lateDetail": "When the bus is 10+ min behind",
+    "confirm": "Set alert for {{clock}}",
+    "set": "Alert set",
+    "setDetail": "We’ll buzz you at <b>{{clock}}</b>, about {{n}} min before the bus reaches {{stop}}.",
+    "done": "Done",
+    "change": "Change time"
+  },
+  "arrival": {
+    "now": "now",
+    "banner": "Bus from {{from}} is {{n}} min from your stop",
+    "title": "Your bus is {{n}} min away",
+    "here": "Your bus is here",
+    "leave": "Leave now to reach <b>{{stop}}</b> by {{clock}}.",
+    "snooze": "Snooze {{n}} min",
+    "snoozed": "OK. We’ll buzz you again at {{clock}}.",
+    "track": "Track bus"
+  },
+  "share": {
+    "live": "Sharing live",
+    "paused": "Sharing paused",
+    "started": "Started {{clock}}",
+    "title": "You're the bus now.",
+    "pausedTitle": "Sharing is paused.",
+    "peopleSee": "<b>{{n}} people</b> waiting at stops ahead can see it.",
+    "oneSees": "<b>1 person</b> waiting at a stop ahead can see it.",
+    "nobody": "Nobody is waiting at the stops ahead yet.",
+    "pausedDetail": "Resume to show people where the bus is.",
+    "drop": "Your drop: <b>{{stop}}</b>",
+    "stopsThere": "Sharing stops there on its own.",
+    "km": "{{n}} km",
+    "left": "left",
+    "progressLabel": "From {{from}} to {{to}}, {{km}} left",
+    "batterySaver": "Battery saver on",
+    "weak": "Weak signal · {{n}} points saved, will sync",
+    "weakOne": "Weak signal · 1 point saved, will sync",
+    "pause": "Pause",
+    "resume": "Resume",
+    "end": "End trip"
+  },
+  "report": {
+    "title": "What's happening?",
+    "subtitle": "Bus from {{town}} · your report reaches people waiting ahead",
+    "type": {
+      "crowded": "Crowded",
+      "breakdown": "Breakdown",
+      "cancelled": "Bus cancelled",
+      "wrong_bus": "Not this bus"
+    },
+    "howFull": "How full is it?",
+    "fullness": {
+      "seatsFree": "Seats free",
+      "standing": "Standing",
+      "packed": "Packed"
+    },
+    "send": "Send report",
+    "failed": "Couldn’t send your report. Check your connection, then try again.",
+    "thanks": "Thanks for the heads-up",
+    "thanksDetail": "People waiting at stops ahead will see \"{{label}}\" on this bus.",
+    "thanksWrongBus": "We’ll check which bus this really is.",
+    "done": "Done"
+  },
+  "impact": {
+    "title": "Your impact",
+    "settings": "Settings",
+    "language": "Language",
+    "tripComplete": "Trip complete",
+    "helped": "You helped {{n}} people catch this bus.",
+    "helpedOne": "You helped 1 person catch this bus.",
+    "helpedNobody": "You kept this bus on the map.",
+    "streak": "Your streak is now {{n}} days.",
+    "streakOne": "Your streak is now 1 day.",
+    "noTrip": "Share your first trip.",
+    "noTripDetail": "People waiting ahead will see your bus coming.",
+    "peopleHelped": "people helped",
+    "tripsShared": "trips shared",
+    "dayStreak": "day streak",
+    "week": "This week",
+    "weekHint": "Share one trip a day",
+    "shared": "shared",
+    "missed": "not shared",
+    "open": "not shared yet",
+    "badges": "Badges",
+    "badge": {
+      "first_ride": "First ride",
+      "monsoon_rider": "Monsoon rider",
+      "hill_climber": "Hill climber",
+      "fifty_trips": "50 trips"
+    },
+    "earned": "earned",
+    "locked": "not earned yet",
+    "conductor": "Conductor mode",
+    "conductorDetail": "Share every trip of your bus",
+    "back": "Back to the map",
+    "failed": "Couldn’t load your impact. Check your connection, then try again."
+  },
+  "weekday": {
+    "1": {
+      "letter": "M",
+      "name": "Monday",
+      "short": "Mon"
+    },
+    "2": {
+      "letter": "T",
+      "name": "Tuesday",
+      "short": "Tue"
+    },
+    "3": {
+      "letter": "W",
+      "name": "Wednesday",
+      "short": "Wed"
+    },
+    "4": {
+      "letter": "T",
+      "name": "Thursday",
+      "short": "Thu"
+    },
+    "5": {
+      "letter": "F",
+      "name": "Friday",
+      "short": "Fri"
+    },
+    "6": {
+      "letter": "S",
+      "name": "Saturday",
+      "short": "Sat"
+    },
+    "7": {
+      "letter": "S",
+      "name": "Sunday",
+      "short": "Sun"
+    }
+  },
+  "routes": {
+    "live": "Live now",
+    "saved": "Saved",
+    "savedCount": "Saved · {{n}}",
+    "save": "Save {{route}}",
+    "openMap": "Shows this route on the map",
+    "nextLive": "Next at your stop in {{minutes}} min",
+    "nextDeparture": "Next departure {{clock}}",
+    "nextScheduled": "Next at your stop {{clock}} · scheduled",
+    "nobody": "No one sharing · scheduled {{clock}}",
+    "nothingSaved": "No saved routes yet",
+    "nothingSavedDetail": "Tap the star on a route you take often, and it stays here.",
+    "failed": "Couldn’t load the routes. Check your connection, then try again."
+  },
+  "alerts": {
+    "next": "Next alert · {{day}}",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "buzzAt": "Buzz at {{clock}}",
+    "bus": {
+      "from": "Bus from {{town}}, {{n}} min before {{stop}}",
+      "to": "Bus to {{town}}, {{n}} min before {{stop}}"
+    },
+    "named": "{{name}}, {{n}} min before {{stop}}",
+    "openBus": "Opens this bus",
+    "alsoSet": "Also set",
+    "repeating": "Repeating",
+    "before": "{{n}} min before · {{stop}}",
+    "delay": "<b>Delay alerts are on.</b> We'll tell you if a bus you follow is running 10+ min late.",
+    "new": "New alert",
+    "none": "No alerts on",
+    "noneDetail": "Tap New alert, and we’ll buzz you before your bus comes.",
+    "noBus": "No more live buses right now",
+    "noBusDetail": "You can set an alert once another bus is on its way to your stop."
+  },
+  "notify": {
+    "arrivals": "Your bus is coming",
+    "lateChannel": "Your bus is late",
+    "shownChannel": "Alerts already shown in DevBus",
+    "trip": "Your bus is {{n}} min away",
+    "tripDetail": "{{bus}}. {{stop}} at about {{clock}} · live, {{confidence}}.",
+    "weekly": "{{name}}: in {{n}} min",
+    "weeklyDetail": "Scheduled at {{clock}} · {{stop}}. Tap to see which buses are live.",
+    "late": "Your bus is running late",
+    "lateDetail": "{{bus}}. Now at {{stop}} at about {{clock}}, {{n}} min later than expected.",
+    "exactTitle": "Let alerts ring on time",
+    "exactDetail": "Android may hold alerts back to save battery, and you could miss your bus. On the next screen, allow DevBus to set alarms.",
+    "notNow": "Not now",
+    "openSettings": "Open settings",
+    "offNotice": "<b>Notifications are off.</b> Tap to turn them on, or we can’t buzz you while DevBus is closed.",
+    "exactNotice": "<b>Alerts may come late.</b> Tap to let DevBus set alarms, so they ring on time."
+  },
+  "conductor": {
+    "pledge": "One conductor keeps a whole bus live.",
+    "intro": "Enter the 4-digit PIN from your depot coordinator to verify.",
+    "pin": "4-digit PIN from your depot coordinator",
+    "route": "Your usual route",
+    "verify": "Verify and start",
+    "checking": "Checking…",
+    "problem": {
+      "short": "Enter all {{n}} digits.",
+      "wrongPin": "That PIN is not right. Check it with your depot coordinator.",
+      "failed": "Couldn’t check the PIN. Check your connection, then try again."
+    },
+    "verified": "Conductor · verified",
+    "on": "On duty",
+    "off": "Off duty",
+    "onDetail": "Every trip of this bus is shared automatically. Sharing pauses at the depot.",
+    "offDetail": "This bus is not shared now. Switch on when your shift starts.",
+    "people": "people saw your bus today",
+    "tripsDone": "trips done today",
+    "tripsDoneLabel": "{{done}} of {{all}} trips done today",
+    "trips": "Today's trips",
+    "again": "See the verify step",
+    "failed": "Couldn’t load today’s trips. Check your connection, then try again."
+  }
+}

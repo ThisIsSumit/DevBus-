@@ -1,0 +1,12 @@
+{
+  "extends": ["expo/tsconfig.base", "../../packages/config/tsconfig.base.json"],
+  "compilerOptions": {
+    "paths": {
+      "@/assets/*": ["./assets/*"],
+      "@/mocks/*": ["./mocks/*"],
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "android", "ios"]
+}
