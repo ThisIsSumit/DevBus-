@@ -43,7 +43,7 @@ export function OtpScreen({ phone }: { phone: string }) {
     setVerifying(true);
     try {
       await authService.verifyCode(phone, value);
-      if (mounted.current) finish();
+      if (mounted.current) finish(true);
     } catch (error) {
       if (!mounted.current) return;
       setProblem(errorMessage(error));

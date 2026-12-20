@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -16,6 +16,8 @@ import { phoneProblem } from '../phoneNumber';
 
 export function PhoneScreen() {
   const router = useRouter();
+  /** The bus to go back to, if any. */
+  const params = useLocalSearchParams();
   const finish = useFinishAuth();
   const mounted = useMounted();
   const [digits, setDigits] = useState('');
@@ -37,7 +39,8 @@ export function PhoneScreen() {
     setSending(true);
     try {
       await authService.sendCode(digits);
-      if (mounted.current) router.push({ pathname: '/login', params: { phone: digits } });
+      if (mounted.current)
+        router.push({ pathname: '/login', params: { ...params, phone: digits } });
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
@@ -56,7 +59,7 @@ export function PhoneScreen() {
             <TextLink
               label="Continue as guest"
               accessibilityHint="Opens the app without signing in"
-              onPress={finish}
+              onPress={() => finish(false)}
               style={type.item}
             />
           </View>
