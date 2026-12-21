@@ -84,7 +84,7 @@ export async function processEntries(
   const saved = ids.length > 0 ? await redis.mget(ids.map(ridersKey)) : [];
 
   const keep: Matched[] = [];
-  const counts: Partial<Record<Verdict, number>> = {};
+  const counts: Partial<Record<Verdict | 'mocked', number>> = {};
   const updates = [...trips.values()].map((points, index) => {
     const { trip } = points[0]!;
     const state: TripState = JSON.parse(saved[index] ?? '{"riders":{}}');
@@ -309,7 +309,8 @@ function readPoints(entries: Entry[], log: Context['log']): Received[] {
 
 /**
  * Follows each rider of a trip through the new points. Changes `state`. `mocked` marks the first
- * point of a rider that came from a mock-location app: from then on they count as untrusted.
+ * point of a rider that came from a mock-location app: from then on, to the end of the trip, none of
+ * their points counts. They neither move the bus nor put it on the map, and are not kept.
  */
 function takeIn(state: TripState, trip: Trip, points: Matched[]) {
   const sign = signOf(trip);
@@ -320,9 +321,12 @@ function takeIn(state: TripState, trip: Trip, points: Matched[]) {
     const seen = (watch[userId] ??= {});
     const mocked = point.point.mocked && !seen.mocked;
     if (mocked) seen.mocked = true;
-    const trust = seen.mocked ? 0 : point.trust;
-    const { verdict, rider } = follow(state.riders[userId], point, trust, sign);
-    if (rider) state.riders[userId] = seen.mocked ? { ...rider, trust: 0 } : rider;
+    if (seen.mocked) {
+      delete state.riders[userId];
+      return { point, verdict: 'mocked' as const, mocked };
+    }
+    const { verdict, rider } = follow(state.riders[userId], point, point.trust, sign);
+    if (rider) state.riders[userId] = rider;
     if (verdict === 'ok' && (trip.lastStopM - point.along) * sign > ARMED_BEYOND_M) {
       state.armed = true;
     }

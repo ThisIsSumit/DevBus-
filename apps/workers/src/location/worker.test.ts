@@ -593,18 +593,19 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     expect(toldOf()).toEqual(['live position']);
   });
 
-  it('takes points from a mock-location app as untrusted, and lowers that rider’s trust once', async () => {
+  it('rejects points from a mock-location app, and lowers that rider’s trust once', async () => {
     const tripId = await newTrip();
     const [honest, faker] = [await newRider(tripId), await newRider(tripId)];
     await send(await onRoad(tripId, honest, 0, 1000), {
       ...(await onRoad(tripId, faker, 0, 1010)),
       mocked: true,
     });
-    expect(await busOf(tripId)).toMatchObject({ sharers: 2, trusted: 1 });
+    expect(await busOf(tripId)).toMatchObject({ sharers: 1, trusted: 1 });
     // Its next points count for nothing either, though they no longer say so.
     await send(await onRoad(tripId, honest, 20, 1200), await onRoad(tripId, faker, 20, 1210));
-    expect(await busOf(tripId)).toMatchObject({ sharers: 2, trusted: 1 });
+    expect(await busOf(tripId)).toMatchObject({ sharers: 1, trusted: 1 });
     await send({ ...(await onRoad(tripId, faker, 40, 1410)), mocked: true });
+    expect(await context.db.$count(locationPoints, eq(locationPoints.userId, faker))).toBe(0);
 
     expect(await context.db.select().from(riderFlags)).toMatchObject([
       { tripId, userId: faker, reason: 'mock_location', saidOnBus: null },
@@ -613,6 +614,16 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     expect(await trustOf(honest)).toBeCloseTo(0.5);
     const [ride] = await context.db.select().from(tripRiders).where(eq(tripRiders.userId, faker));
     expect(ride?.trustScore).toBe(0);
+  });
+
+  it('shows no bus that only a mock-location app shares', async () => {
+    const tripId = await newTrip();
+    const faker = await newRider(tripId);
+    await send({ ...(await onRoad(tripId, faker, 0, 1000)), mocked: true });
+    await send(await onRoad(tripId, faker, 20, 1200), await onRoad(tripId, faker, 40, 1400));
+    expect(await tripOf(tripId)).toMatchObject({ status: 'scheduled' });
+    expect(await busOf(tripId)).toBeUndefined();
+    expect(await onMap()).toEqual([]);
   });
 
   it('asks a rider who stays more than 300 m from the bus for over a minute', async () => {
