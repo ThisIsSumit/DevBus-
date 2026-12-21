@@ -27,14 +27,15 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| users | id, phone\_hash, name, role (rider, conductor, admin), lang, created\_at | Phone OTP login; phone stored hashed |
+| users | id, phone\_hash, name, role (rider, conductor, admin), lang, trust\_score, created\_at | Phone OTP login; phone stored hashed. Trust 0 to 1, from 0.5 |
 | sessions | id, user\_id, token\_hash, previous\_hash, expires\_at, created\_at | One per signed-in phone; refresh tokens stored hashed |
 | routes | id, code, name\_en, name\_hi, shape (LineString), length\_m, active | Shape drawn once from a real trip |
 | stops | id, name\_en, name\_hi, location (Point) | Shared across routes |
 | route\_stops | route\_id, stop\_id, seq, distance\_along\_m | Distance along the shape drives progress and ETA |
 | scheduled\_trips | id, route\_id, direction (outbound, inbound), depart\_time, days\_of\_week, operator\_note, typical\_delay\_s, delay\_samples | From the published timetable; a route is used both ways. The usual delay is learned each night |
 | trips | id, scheduled\_trip\_id, service\_date, status (scheduled, live, completed, cancelled), started\_at, ended\_at, end\_reason (last\_stop, silence) | One row per actual run of a bus |
-| trip\_riders | trip\_id, user\_id, mode (rider, conductor), joined\_at, left\_at, trust\_score | Who shared on this trip |
+| trip\_riders | trip\_id, user\_id, mode (rider, conductor), joined\_at, left\_at, trust\_score, people\_helped | Who shared on this trip; the trust of the ride, from the user's when they joined; the people it helped, counted once it ended |
+| trip\_views | trip\_id, user\_id, viewed\_at | Signed-in people with the live bus open in the app, by the minute; deleted after a day |
 | location\_points | trip\_id, user\_id, recorded\_at, location (Point), accuracy\_m, speed, heading | Partitioned by day; deleted after 30 days |
 | segment\_times | route\_id, from\_stop, to\_stop, hour\_of\_week, p50\_s, p90\_s, samples | Learned travel times, stop passing to stop passing, India time; anonymous, kept |
 | stop\_passes | trip\_id, stop\_id, scheduled\_trip\_id, route\_id, passed\_at, timetable\_at | When a bus went by a stop; deleted after 30 days, as it leads to riders |
@@ -42,7 +43,10 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | eta\_accuracy | route\_id, stop\_id, confidence (high, low, scheduled), made\_at, horizon\_s, error\_s, hour\_of\_week | How far off each ETA was; anonymous, kept |
 | stop\_alerts | id, user\_id, trip\_id or scheduled\_trip\_id, stop\_id, minutes\_before, tell\_if\_late, days\_of\_week, label, enabled, fired\_at, snoozed\_until | Alerts set by waiters: for one bus, or for a departure on chosen days |
 | devices | user\_id, push\_token, platform, lang, updated\_at | Expo push tokens; a token belongs to whoever signed in on that phone last |
-| reports | id, trip\_id, user\_id, type (crowded, breakdown, cancelled, wrong\_bus), created\_at | Rider reports |
+| conductor\_pins | id, pin\_hash, depot, created\_by, expires\_at, revoked\_at | Depot PINs, made by an admin; hashed with the server's secret |
+| conductors | user\_id, route\_id, pin\_id, verified\_at | Riders who verified with a PIN, and their usual route |
+| reports | id, trip\_id, user\_id, type (crowded, breakdown, cancelled, wrong\_bus), fullness (seatsFree, standing, packed; crowded only), created\_at | Rider reports |
+| rider\_flags | id, trip\_id, user\_id, reason (mock\_location, off\_bus), created\_at, said\_on\_bus, answered\_at | Riders the location worker doubted, once per trip and reason |
 
 **Live state (Redis)**
 
@@ -53,6 +57,7 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 - `passed:{tripId}`: hash of stop\_id → when the bus went by, for the stops behind it.
 - `points`: Redis Stream feeding the location worker, which deletes each point once it is handled.
 - `eta:updates`: pub/sub channel with each bus.eta, its route and trusted riders, for the alerts worker.
+- `riders:offBus`: pub/sub channel with each rider the location worker flagged as not on their bus, for the alerts worker to ask them.
 - `alert:fired:{alertId}:{scheduledTripId}:{serviceDate}` and `alert:late:…`: an alert went off for that run of the bus. Kept 36 hours.
 
 **REST API (v1)**
@@ -69,12 +74,18 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | POST /trips/join | Join a trip as rider or conductor (route, departure, or auto-detect) |
 | POST /trips/{id}/points | Batch upload of location points |
 | POST /trips/{id}/leave | End sharing |
+| POST /trips/{id}/views | The live bus is open in the app: once a minute, while the trip is live. 10 per person a minute |
+| POST /trips/{id}/on-bus | The answer to “Are you on this bus?”. No also leaves the trip |
+| GET /admin/flags | Admins only: the latest 100 flagged trips and riders. The page `/admin` (outside /v1) shows them, after signing in with the phone |
 | GET /alerts, POST /alerts, DELETE /alerts/{id} | The rider's stop alerts: for a bus (trip), or repeating (scheduled trip and days) |
 | PATCH /alerts/{id} | Turn a repeating alert on or off |
 | POST /alerts/{id}/snooze | Go off again for that bus in a few minutes |
 | POST /devices | Register the phone's Expo push token and language |
-| POST /reports | Crowded, breakdown, cancelled, wrong bus |
-| GET /me/impact | Trips shared, people helped, streak |
+| POST /admin/conductor-pins | Admins only: a new 4-digit depot PIN, shown once, valid 30 days unless told otherwise |
+| POST /conductor/verify | PIN and usual route: the rider becomes a conductor and gets an access token that says so. 5 wrong PINs per 15 minutes |
+| GET /conductor/today | Today's departures of the conductor's route, each done, live or next |
+| POST /reports | Crowded (with how full), breakdown, cancelled, wrong bus. 10 per rider per 10 minutes. Answers how many people waiting ahead it reaches, and whether the trip is now cancelled |
+| GET /me/impact | People helped, trips shared, streak, the dates shared in the last 2 weeks, badges, and the last trip with the badges it earned |
 
 **Real-time events (WebSocket, Socket.IO)**
 
@@ -84,7 +95,7 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 - `bus.position` — tripId, lat, lng, heading, distanceAlong, speed, sharers, trusted, confidence, updatedAt.
 - `bus.eta` — tripId, stop ETAs, delayS (behind the timetable at the next stop).
 - `trip.status` — tripId, routeId, status (live, delayed, completed, cancelled). Sent when a bus appears on the map or leaves it, and when it turns late or catches up.
-- `trip.report` — crowded or breakdown flags from riders.
+- `trip.report` — tripId, type (crowded, breakdown), fullness. Sent by the API to the route and every stop of it when a rider reports. A cancelled trip comes as `trip.status`.
 
 ## LLD: core algorithms
 
@@ -110,10 +121,12 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 
 **4. Anti-spoofing and trust**
 
-- Reject impossible movement: speed above 90 km/h on a hill route, or jumps larger than the elapsed time allows.
-- Android’s mock-location flag marks a point as untrusted.
-- Trust score per user rises with trips that agree with others and falls with flagged trips; conductors start higher.
-- A bus shown from a single low-trust rider is labelled “1 rider · low confidence” in the UI.
+- Reject impossible movement: a point whose own GPS speed is above 90 km/h, or a jump larger than the elapsed time allows at that speed (with both points' accuracy as slack). Three such points in a row that agree with each other and move forward are believed (see 2).
+- Android’s mock-location flag (`mocked` of expo-location, sent with each point) makes the rider untrusted for the rest of the trip: their ride's trust becomes 0, so they never count as trusted and barely move the median. The flag `mock_location` is saved once per trip, and the user's trust falls 0.3.
+- Off the bus (see 3): a rider whose last place (from the last 2 minutes, driven on at their speed) is more than 300 m from the merged position for over a minute is flagged `off_bus` once per trip, and the user's trust falls 0.1. The location worker names them on `riders:offBus`; the alerts worker pushes “Are you on this bus?” on the Android channel `sharing`. The app asks in a dialog over any screen; no ends sharing and leaves the trip, yes keeps it. A rider alone is the bus, so is never flagged.
+- Trust score per user (`users.trust_score`), from 0.5: each ride starts with it. It rises 0.05 when the trip reaches its last stop with the rider never flagged and within 300 m of another rider for at least 5 minutes. It is kept between 0 and 1. Conductors start at 0.8 when they verify; a conductor who lost trust does not get it back by verifying again.
+- Confidence counts only trusted riders (trust of at least 0.5): a bus shown from one rider, or from riders of whom fewer than 2 are trusted, uses the low-confidence style (“1 rider · low confidence”).
+- Admins see flagged trips and riders, with each rider's trust and answers, on `/admin`.
 
 **5. ETA prediction**
 
@@ -132,6 +145,22 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 - A trip goes live with its first point that is accepted and less than 10 minutes old.
 - It completes within 150 m of the last stop, where the app stops sharing, if the bus has been more than 300 m away from it before. Or when no point was accepted for 10 minutes; a new point then makes it live again, because the bus may only have been without signal.
 - A rider’s sharing stops automatically within 150 m of their chosen drop stop, or when the bus has not moved for 10 minutes.
+- A conductor on duty shares every trip of their route by themselves. Between trips the phone's GPS stays on and nothing is sent. When a departure is due (from 2 minutes before to 20 minutes after its time) and the phone is within 500 m of its first stop, the app joins it as conductor (trust 0.8) and shares it to its last stop, also through long waits on the way. Each departure is shared once a day. Off duty ends the trip being shared and turns the GPS off.
+- A trip is cancelled once 2 trusted people report it cancelled: conductors, admins, and riders whose last ride left them with a trust score of at least 0.5. Its riders leave it, the API takes it off the map in Redis at once and sends `trip.status` cancelled, and no point of it is taken any more.
+
+**Reports**
+
+- A crowded report says how full the bus is for 45 minutes, a breakdown shows for an hour, in GET /routes/{id}/live and as `trip.report`. The app shows "Crowded · Standing" or "Packed" and "Breakdown reported" on the live bus and on the rows of a stop; a bus with seats free is no warning, so the rows leave it out.
+- "Wrong bus" takes the rider off the trip, and their phone stops sharing it.
+- The thank-you counts the other people with an alert for that bus at a stop it has not passed yet (every stop, before the bus is on the map).
+
+**Impact**
+
+- People helped by a ride: the other users who had its bus open in the app (`trip_views`) or an alert for it (for that bus, or repeating for its departure that weekday, switched on) between joining and leaving. Counted once, into `trip_riders.people_helped`, as the ride ends: at the last stop (the location worker), or when the rider leaves, joins another trip or reports the wrong bus, or the trip is cancelled (the API). Anything left over is counted at the next GET /me/impact. A ride flagged `mock_location` helped nobody.
+- A trip shared counts once, however often the rider joined it, if they shared it for 2 minutes or more and it was not flagged `mock_location`.
+- Streak: days in a row, India time, with a trip shared, up to today; a day without one yet keeps the streak of yesterday until it ends.
+- Badges: First ride (1 trip), Monsoon rider (a trip in July to September), Hill climber (10 trips), 50 trips. They stay once earned.
+- The app celebrates on the Me tab only once the server has counted the trip that just ended: the hero card pops in, the numbers count up, today's dot pops, and each badge the trip earned pops in with a buzz.
 
 **7. Alerts**
 
