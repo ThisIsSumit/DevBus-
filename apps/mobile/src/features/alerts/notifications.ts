@@ -10,10 +10,12 @@ import {
   setNotificationHandler,
   type SchedulableNotificationTriggerInput,
 } from 'expo-notifications';
+import { pushData } from '@devbus/shared';
 import { Platform } from 'react-native';
 
 import { colors } from '@/theme/tokens';
 
+import { showPushedArrival } from './push';
 import { isSameReminder, type Reminder } from './reminders';
 
 const CHANNELS = { arrivals: 'arrivals', late: 'late', shown: 'shown' } as const;
@@ -31,9 +33,30 @@ export function showsInApp(id: string, at: number) {
 /** Marks the quiet copy of an alert that the app has shown. */
 const QUIET = 'shown:';
 
+const HIDDEN = {
+  shouldShowBanner: false,
+  shouldShowList: false,
+  shouldPlaySound: false,
+  shouldSetBadge: false,
+};
+
 setNotificationHandler({
   // Only asked while the app is open. Closed, the phone always shows the notification.
-  handleNotification: async ({ request: { identifier } }) => {
+  handleNotification: async ({ request: { identifier, content } }) => {
+    // An arrival push from the server, as the phone's own reminders carry no alert id.
+    const pushed = pushData.safeParse(content.data).data;
+    if (pushed?.kind === 'trip') {
+      if (showPushedArrival(pushed)) {
+        const { tripId, stopId } = pushed;
+        const told = { title: content.title ?? '', body: content.body ?? '' };
+        noteShown({
+          id: `push:${pushed.alertId}`,
+          ...told,
+          data: { kind: 'trip', tripId, stopId },
+        });
+      }
+      return HIDDEN;
+    }
     const quiet = identifier.startsWith(QUIET);
     const show = (shownInApp.get(identifier) ?? 0) < Date.now();
     return {

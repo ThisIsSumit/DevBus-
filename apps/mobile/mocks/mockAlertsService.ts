@@ -15,4 +15,13 @@ export const mockAlertsService: AlertsService = {
   async setRepeatingAlertEnabled(id, enabled) {
     storage.set(key(id), enabled);
   },
+  // Like a guest: the phone's own alarms tell.
+  async saveAlert() {
+    return undefined;
+  },
+  async snoozeAlert() {},
+  async deleteAlert() {},
+  async registerDevice() {
+    return false;
+  },
 };

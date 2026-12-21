@@ -110,6 +110,23 @@ docker exec devbus-redis-1 redis-cli hgetall bus:<id from above>
 
 After new code with a migration, run `pnpm db:migrate` again.
 
+### Push notifications for alerts
+
+Alerts work without any of this: the phone rings by itself while it follows the bus. With pushes,
+the alerts worker tells a signed-in rider's phone when the app is closed too, and the phone's own
+alarms stand aside. To turn pushes on:
+
+1. `npx eas init` in `apps/mobile` (a free Expo account), and put the project id in
+   `apps/mobile/.env` as `EAS_PROJECT_ID`.
+2. In a Firebase project, add the Android app `com.devbus.app`, download `google-services.json`,
+   and set `GOOGLE_SERVICES_JSON` in `apps/mobile/.env` to its path. Git ignores the file.
+3. On expo.dev, under the project's credentials, upload the Firebase service account key (FCM V1).
+4. Build the app again: `npx expo prebuild` and `npx expo run:android`.
+
+The worker sends through Expo's push service, which needs no key unless the project asks for an
+access token: then set `EXPO_ACCESS_TOKEN` in `apps/workers/.env`. To try one, set an alert on a live
+bus, close the app, and replay a trip.
+
 ### Your own road
 
 Every `apps/api/seed/<name>.geojson` is a road, with its timetable in `<name>.timetable.json`. The five

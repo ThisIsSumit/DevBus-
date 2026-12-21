@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { body?: unknown; method?: 'GET' | 'POST' | 'DELETE' };
+type Options = { body?: unknown; method?: 'GET' | 'POST' | 'PATCH' | 'DELETE' };
 type Path = `/v1/${string}`;
 
 /** Calls the API and checks the answer against a schema. Use z.void() when there is no answer. */

@@ -18,6 +18,8 @@ export const savedAlert = tripAlert.extend({
   /** When the bus was first expected, to know how late it has become. */
   expectedAt: z.number().optional(),
   toldLate: z.boolean().optional(),
+  /** Its id on the server, once saved there. `id` is the phone's own. */
+  serverId: z.string().optional(),
 });
 export type SavedAlert = z.infer<typeof savedAlert>;
 

@@ -2,6 +2,10 @@ import type { ExpoConfig } from 'expo/config';
 
 /** Read from .env when the app is built, so a new key needs a new build. */
 const mapsKey = process.env.GOOGLE_MAPS_API_KEY;
+/** Push notifications: the EAS project that Expo's push service sends for. */
+const projectId = process.env.EAS_PROJECT_ID;
+/** Android gets pushes through Firebase. The file has keys, so it stays out of git. */
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
 
 const config: ExpoConfig = {
   name: 'DevBus',
@@ -14,6 +18,7 @@ const config: ExpoConfig = {
   backgroundColor: '#F5F3EE',
   android: {
     package: 'com.devbus.app',
+    ...(googleServicesFile && { googleServicesFile }),
     // Bus alerts must ring on the minute. Android lets the rider decide, in its settings.
     permissions: ['android.permission.SCHEDULE_EXACT_ALARM'],
     adaptiveIcon: {
@@ -23,7 +28,7 @@ const config: ExpoConfig = {
   },
   // Skips redrawing whatever has not changed.
   experiments: { reactCompiler: true },
-  extra: { hasMapsKey: Boolean(mapsKey) },
+  extra: { hasMapsKey: Boolean(mapsKey), ...(projectId && { eas: { projectId } }) },
   plugins: [
     'expo-router',
     [

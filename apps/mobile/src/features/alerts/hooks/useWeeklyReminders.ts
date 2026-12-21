@@ -7,26 +7,32 @@ import { useLanguage } from '@/i18n';
 
 import { useAlertAccess } from '../access';
 import { syncReminders } from '../notifications';
+import { usePushReady } from '../push';
 import { weeklyTimes, type Reminder } from '../reminders';
 
 import { useRepeatingAlerts } from './useRepeatingAlerts';
 
 const NO_ROUTES: Route[] = [];
 
-/** Hands the repeating alerts to the phone, which then rings every week by itself. */
+/**
+ * Hands the repeating alerts to the phone, which then rings every week by itself. They are saved on
+ * the server, so once it can reach the phone, its pushes tell instead: by the live bus when there
+ * is one.
+ */
 export function useWeeklyReminders() {
   const { t } = useTranslation();
   const language = useLanguage();
   const { data: routes = NO_ROUTES } = useRoutes();
   const { alerts, loaded } = useRepeatingAlerts();
   const exact = useAlertAccess((access) => access.exact);
+  const pushReady = usePushReady((push) => push.ready);
   const ready = loaded && routes.length > 0;
 
   const sync = useEffectEvent(() => {
     const now = Date.now();
     const stops = routes.flatMap((route) => route.stops);
     const reminders = alerts
-      .filter(({ enabled }) => enabled)
+      .filter(({ enabled }) => enabled && !pushReady)
       .flatMap((alert): Reminder[] => {
         const stop = stops.find(({ id }) => id === alert.stopId);
         const title = t('notify.weekly', { name: alert.label, n: alert.minutesBefore });
@@ -45,5 +51,5 @@ export function useWeeklyReminders() {
   });
   useEffect(() => {
     if (ready) sync();
-  }, [alerts, exact, language, ready, routes]);
+  }, [alerts, exact, language, pushReady, ready, routes]);
 }

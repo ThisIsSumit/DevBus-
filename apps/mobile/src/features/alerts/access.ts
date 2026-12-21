@@ -7,9 +7,11 @@ import {
 import { Linking } from 'react-native';
 import { create } from 'zustand';
 
+import { i18n } from '@/i18n';
 import { storage } from '@/lib/mmkv';
 
 import { forgetScheduled } from './notifications';
+import { registerPush } from './push';
 
 const ASKED_KEY = 'askedExactAlarms';
 
@@ -52,6 +54,8 @@ async function ask() {
     await refreshAccess();
   }
   const { notifications, exact } = useAlertAccess.getState();
+  // The rider may have signed in since the app started.
+  if (notifications) void registerPush(i18n.language === 'hi' ? 'hi' : 'en');
   if (notifications && exact === false && !storage.getBoolean(ASKED_KEY)) {
     useAlertAccess.setState({ explaining: true });
   }

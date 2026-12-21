@@ -13,11 +13,12 @@ import { formatClock, minutesUntil } from '@/lib/time';
 import { useAlertAccess } from '../access';
 import { showArrival } from '../arrival';
 import { noteShown, notifyLate, showsInApp, syncReminders } from '../notifications';
+import { usePushReady } from '../push';
 import { checkLate, tripReminderId, type Reminder } from '../reminders';
-import { buzzTime } from '../savedAlert';
+import { buzzTime, type SavedAlert } from '../savedAlert';
 import {
   changeTripAlert,
-  removeTripAlert,
+  forgetTripAlert,
   useAllTripAlerts,
   useFollowedRoutes,
 } from '../tripAlerts';
@@ -28,7 +29,8 @@ const NO_ROUTES: Route[] = [];
 /**
  * Follows the buses that have an alert. With `showHere` the app shows an alert itself when its
  * moment comes and leaves a quiet copy in the notification bar; otherwise the alert waits, and the
- * phone's notification does the telling.
+ * phone's notification does the telling: a push from the server for an alert saved there, else
+ * the phone's own alarm.
  */
 export function useTripReminders(showHere: boolean) {
   const { t } = useTranslation();
@@ -36,6 +38,8 @@ export function useTripReminders(showHere: boolean) {
   const headingText = useHeadingText();
   const { data: routes = NO_ROUTES } = useRoutes();
   const exact = useAlertAccess((access) => access.exact);
+  const pushReady = usePushReady(({ ready }) => ready);
+  const pushed = ({ serverId }: SavedAlert) => pushReady && serverId !== undefined;
 
   const alerts = useAllTripAlerts().filter(({ firedAt }) => firedAt === null);
   const { buses, loading, failed } = useLiveBusesWithProgress(useFollowedRoutes(), true);
@@ -57,7 +61,7 @@ export function useTripReminders(showHere: boolean) {
   });
 
   const reminders = watched.flatMap(({ alert, time, texts }): Reminder[] => {
-    if (!time || !texts) return [];
+    if (!time || !texts || pushed(alert)) return [];
     const at = buzzTime(alert, time);
     return [
       {
@@ -71,6 +75,7 @@ export function useTripReminders(showHere: boolean) {
   });
   // Still loading: the phone keeps what an earlier run has set.
   const unknown = alerts
+    .filter((alert) => !pushed(alert))
     .map(tripReminderId)
     .filter((id) => !reminders.some((reminder) => reminder.id === id));
 
@@ -100,7 +105,8 @@ export function useTripReminders(showHere: boolean) {
   // The bus has passed the stop, or its trip has ended.
   const over = loading || failed ? undefined : watched.find((item) => !item.time)?.alert;
   useEffect(() => {
-    if (over) removeTripAlert(over);
+    // The server stops by itself, and the bus may come back after a stretch without signal.
+    if (over) forgetTripAlert(over);
   }, [over]);
 
   const tellLate = useEffectEvent(() => {
@@ -108,7 +114,8 @@ export function useTripReminders(showHere: boolean) {
       const check = arrives && texts && checkLate(waiting, arrives);
       if (!check) continue;
       changeTripAlert(waiting, check.change);
-      if (!check.late) continue;
+      // The server tells it too.
+      if (!check.late || pushed(waiting)) continue;
       const n = Math.round((arrives - (waiting.expectedAt ?? arrives)) / MINUTE);
       notifyLate({
         id: `late:${waiting.id}`,

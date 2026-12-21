@@ -3,13 +3,16 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAppActive } from '@/hooks/useAppActive';
+import { useLanguage } from '@/i18n';
 
-import { refreshAccess } from '../access';
+import { refreshAccess, useAlertAccess } from '../access';
 import { useCurrentArrival } from '../arrival';
 import { useNotificationTaps } from '../hooks/useNotificationTaps';
 import { useTripReminders } from '../hooks/useTripReminders';
 import { useWeeklyReminders } from '../hooks/useWeeklyReminders';
 import { nameChannels } from '../notifications';
+import { registerPush } from '../push';
+import { uploadWaiting } from '../tripAlerts';
 
 import { AccessDialog } from './AccessDialog';
 import { ArrivalAlert } from './ArrivalAlert';
@@ -40,6 +43,15 @@ export function AlertCenter() {
   useEffect(() => {
     if (active) refreshAccess().catch(() => undefined);
   }, [active]);
+
+  // The server needs the phone's push token, and the language for the words of each push.
+  const language = useLanguage();
+  const notifications = useAlertAccess((access) => access.notifications);
+  useEffect(() => {
+    if (!active) return;
+    uploadWaiting();
+    if (notifications) void registerPush(language);
+  }, [active, language, notifications]);
 
   return (
     <>

@@ -25,7 +25,7 @@ import { colors, fonts, space, type } from '@/theme/tokens';
 
 import { hideArrival, type Arrival } from '../arrival';
 import { formatLeft } from '../savedAlert';
-import { setTripAlert } from '../tripAlerts';
+import { setTripAlert, snoozeOnServer } from '../tripAlerts';
 
 import { ArrivalBanner, BANNER_HEIGHT } from './ArrivalBanner';
 import { CountdownRing } from './CountdownRing';
@@ -71,7 +71,10 @@ export function ArrivalAlert({ time: savedTime, demo, ...alert }: Arrival) {
   const snooze = () => {
     const until = Date.now() + SNOOZE_MINUTES * MINUTE;
     haptics.selection();
-    setTripAlert({ ...alert, snoozedUntil: until });
+    const { alertId, repeating } = alert;
+    // A repeating alert is the server's alone.
+    if (!repeating) setTripAlert({ ...alert, serverId: alertId, snoozedUntil: until });
+    else if (alertId) snoozeOnServer(alertId, tripId, SNOOZE_MINUTES);
     setSnoozedUntil(until);
   };
   const track = () => {
