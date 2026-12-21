@@ -61,6 +61,16 @@ export const busEta = z.object({
 });
 export type BusEta = z.infer<typeof busEta>;
 
+/**
+ * A bus.eta as the alerts worker hears it, on ETA_CHANNEL: with the route, which phones know, and
+ * the trusted riders, which give the confidence its notifications tell.
+ */
+export const busEtaUpdate = busEta.extend({
+  routeId: z.string().min(1),
+  trusted: z.number().int().min(0),
+});
+export type BusEtaUpdate = z.infer<typeof busEtaUpdate>;
+
 /** How full riders say the bus is, as in "How full is it?" on the report sheet. */
 export const fullness = z.enum(['seatsFree', 'standing', 'packed']);
 export type Fullness = z.infer<typeof fullness>;

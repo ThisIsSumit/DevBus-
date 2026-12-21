@@ -52,6 +52,8 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 - `eta:{tripId}`: hash of stop\_id → predicted arrival time, for the stops ahead.
 - `passed:{tripId}`: hash of stop\_id → when the bus went by, for the stops behind it.
 - `points`: Redis Stream feeding the location worker, which deletes each point once it is handled.
+- `eta:updates`: pub/sub channel with each bus.eta, its route and trusted riders, for the alerts worker.
+- `alert:fired:{alertId}:{scheduledTripId}:{serviceDate}` and `alert:late:…`: an alert went off for that run of the bus. Kept 36 hours.
 
 **REST API (v1)**
 
@@ -130,3 +132,13 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 - A trip goes live with its first point that is accepted and less than 10 minutes old.
 - It completes within 150 m of the last stop, where the app stops sharing, if the bus has been more than 300 m away from it before. Or when no point was accepted for 10 minutes; a new point then makes it live again, because the bus may only have been without signal.
 - A rider’s sharing stops automatically within 150 m of their chosen drop stop, or when the bus has not moved for 10 minutes.
+
+**7. Alerts**
+
+- The alerts worker (`apps/workers/src/alerts`) hears every bus.eta on `eta:updates`. For that bus it loads the alerts set for it and the repeating alerts of its departure for that weekday, switched on.
+- An alert goes off once per run when the ETA at its stop is at most `minutes_before` away and it is not snoozed: `SET alert:fired:… NX` in Redis, so several workers never send it twice. A trip alert also gets `fired_at`.
+- Once per run, when the alert says so and the bus is 10 or more minutes behind the timetable, it also sends “running late”.
+- Each minute, repeating alerts whose bus is not live go off by the timetable plus the departure's usual delay. A run that is live, cancelled or completed is left alone.
+- Pushes go out through Expo (`expo-server-sdk`) to every phone of the rider, in the phone's language, on the Android channel `arrivals` or `late`, and expire after 10 minutes. They carry the alert, trip and stop, so a tap opens the live bus. A phone Expo reports as `DeviceNotRegistered` is forgotten.
+- With the app open, an arrival push shows the app's own alert instead of a notification. Snooze asks `POST /alerts/{id}/snooze`, which clears the Redis key so the alert goes off again after 2 minutes.
+- Without a push token (a guest, or notifications off) the app keeps its own local alarms.

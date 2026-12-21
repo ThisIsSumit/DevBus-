@@ -1,6 +1,8 @@
 import {
+  ETA_CHANNEL,
   routeRoom,
   stopRoom,
+  type BusEtaUpdate,
   type BusPosition,
   type ServerToClientEvents,
   type TripStatusChange,
@@ -61,6 +63,12 @@ export function createPublisher(redis: Redis, log: Logger): Publisher {
       const rooms = [routeRoom(routeId), ...Object.keys(now.etas).map(stopRoom)];
       emitter.to(rooms).emit('bus.position', now.position);
       emitter.to(rooms).emit('bus.eta', { tripId, etas: now.etas, delayS: now.delayS });
+      // The same for the alerts worker, which has no room to sit in.
+      const { etas, delayS, position } = now;
+      const forAlerts: BusEtaUpdate = { tripId, routeId, etas, delayS, trusted: position.trusted };
+      redis
+        .publish(ETA_CHANNEL, JSON.stringify(forAlerts))
+        .catch((error) => log.warn(error, 'Could not tell the alerts worker'));
     }
   };
 

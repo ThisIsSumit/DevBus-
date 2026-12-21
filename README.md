@@ -25,8 +25,8 @@ flowchart LR
   eta -- arrival times --> redis
   redis --> realtime[Realtime gateway]
   realtime -- Socket.IO --> waiting[Waiting phone]
-  redis --> notify[Notify worker]
-  notify -- push alert --> waiting
+  redis --> alerts[Alerts worker]
+  alerts -- push alert --> waiting
 ```
 
 The API only checks and queues points, so a burst of riders never slows down people looking at the
@@ -38,7 +38,7 @@ map. Details are in [docs/architecture.md](docs/architecture.md).
 | ----------------- | --------------------------------------------------------------- |
 | `apps/mobile`     | Expo app: `app/` is routes only, `src/features/` holds the code |
 | `apps/api`        | Fastify REST API and the Socket.IO gateway                      |
-| `apps/workers`    | Location, ETA, notify and cleanup jobs                          |
+| `apps/workers`    | Location, ETA, alerts and cleanup jobs                          |
 | `packages/shared` | Zod schemas, types and event names used by the app and the API  |
 | `packages/db`     | Drizzle schema and migrations                                   |
 | `packages/config` | ESLint, TypeScript and Prettier settings                        |

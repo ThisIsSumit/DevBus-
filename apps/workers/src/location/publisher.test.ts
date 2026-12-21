@@ -1,11 +1,11 @@
-import { routeRoom, stopRoom } from '@devbus/shared';
+import { ETA_CHANNEL, routeRoom, stopRoom } from '@devbus/shared';
 import type { Redis } from 'ioredis';
 import { pino } from 'pino';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createPublisher, EVERY_MS, type Update } from './publisher';
 
-const publish = vi.fn<(channel: string, message: Buffer) => Promise<number>>();
+const publish = vi.fn<(channel: string, message: Buffer | string) => Promise<number>>();
 const redis = { publish, ping: async () => 'PONG' } as unknown as Redis;
 const log = pino({ level: 'silent' });
 
@@ -17,9 +17,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const toPhones = () => publish.mock.calls.filter(([channel]) => channel !== ETA_CHANNEL);
+const toAlerts = () =>
+  publish.mock.calls
+    .filter(([channel]) => channel === ETA_CHANNEL)
+    .map(([, message]) => JSON.parse(String(message)) as unknown);
+
 /** The packed messages so far: the event, with the status or the metres it carries. */
 const sent = () =>
-  publish.mock.calls.map(([, message]) => {
+  toPhones().map(([, message]) => {
     const text = message.toString('latin1');
     const event = /bus\.position|bus\.eta|trip\.status/.exec(text)?.[0];
     return [event, /live|completed|\d\d:\d\d/.exec(text.replace(event ?? '', ''))?.[0]].join(' ');
@@ -92,7 +98,7 @@ it('never loses a change of status', () => {
 
 it('tells the route and the stops ahead, and every stop about the status', () => {
   createPublisher(redis, log).update(place(0, { status: 'live' }));
-  const rooms = publish.mock.calls.map(([, message]) =>
+  const rooms = toPhones().map(([, message]) =>
     [routeRoom('r1'), stopRoom('s1'), stopRoom('s2')].filter((room) => message.includes(room)),
   );
   expect(rooms).toEqual([
@@ -111,4 +117,20 @@ it('sends what is waiting before it stops, and survives a broken Redis', async (
   await publisher.stop();
   expect(sent()).toEqual(['trip.status completed']);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('tells the alerts worker each ETA it tells the phones', () => {
+  const publisher = createPublisher(redis, log);
+  publisher.update(place(0, { status: 'live' }));
+  publisher.update({ ...base, status: 'completed' });
+  vi.advanceTimersByTime(EVERY_MS);
+  expect(toAlerts()).toEqual([
+    {
+      tripId: 'trip-1',
+      routeId: 'r1',
+      etas: { s2: '2026-01-17T05:00:00Z' },
+      delayS: null,
+      trusted: 1,
+    },
+  ]);
 });

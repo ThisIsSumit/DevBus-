@@ -5,6 +5,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).default('info'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  /** Only when the Expo project has "enhanced security for push notifications" turned on. */
+  EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
 });
 
 /** Stops the workers at start-up, naming the variable, when something is missing. */

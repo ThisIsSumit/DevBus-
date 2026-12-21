@@ -2,11 +2,11 @@ import { createDb } from '@devbus/db';
 import { Redis } from 'ioredis';
 import { pino } from 'pino';
 
+import { createAlertsWorker } from './alerts';
 import { cleanupWorker } from './cleanup';
 import { readEnv } from './env';
 import { etaWorker } from './eta';
 import { locationWorker } from './location';
-import { notifyWorker } from './notify';
 
 const env = readEnv(process.env);
 const log = pino({
@@ -20,8 +20,9 @@ const { db, close } = createDb(env.DATABASE_URL);
 const redis = new Redis(env.REDIS_URL);
 redis.on('error', (error) => log.error(error, 'Redis'));
 
+const alertsWorker = createAlertsWorker({ accessToken: env.EXPO_ACCESS_TOKEN });
 const stops: (() => void | Promise<void>)[] = [];
-for (const worker of [locationWorker, etaWorker, notifyWorker, cleanupWorker]) {
+for (const worker of [locationWorker, etaWorker, alertsWorker, cleanupWorker]) {
   if (worker.built) {
     stops.push(await worker.start({ db, redis, log: log.child({ worker: worker.name }) }));
   }

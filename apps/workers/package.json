@@ -15,6 +15,7 @@
     "@devbus/shared": "workspace:*",
     "@socket.io/redis-emitter": "^5.1.0",
     "drizzle-orm": "^0.45.4",
+    "expo-server-sdk": "^8.0.0",
     "ioredis": "^6.2.0",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
