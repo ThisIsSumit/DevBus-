@@ -9,6 +9,7 @@ import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
 
 import { useToday } from '../hooks/useToday';
+import type { DutyProblem } from '../onDuty';
 
 import { DutyCard } from './DutyCard';
 import { DutyTile, dutyNumber } from './DutyTile';
@@ -19,17 +20,29 @@ type DutyPanelProps = {
   onDuty: boolean;
   onChange: (onDuty: boolean) => void;
   onVerifyAgain: () => void;
+  /** Why duty did not go on. Those of consent and permission have screens of their own. */
+  problem?: Exclude<DutyProblem, 'noConsent' | 'notAllowed'>;
 };
 
-export function DutyPanel({ route, onDuty, onChange, onVerifyAgain }: DutyPanelProps) {
+export function DutyPanel({ route, onDuty, onChange, onVerifyAgain, problem }: DutyPanelProps) {
   const { t } = useTranslation();
   const { data, isError, refetch } = useToday(route.id);
   const failed = t('conductor.failed');
   const again = t('conductor.again');
+  const why = problem && `${t(`share.problem.${problem}`)}. ${t(`share.problem.${problem}Detail`)}`;
 
   return (
     <View>
       <DutyCard onDuty={onDuty} onChange={onChange} />
+      {why ? (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={[typeFor(type.message, why), styles.soft, styles.problem]}
+        >
+          {why}
+        </Text>
+      ) : null}
       {data ? (
         <Today day={data} route={route} onDuty={onDuty} />
       ) : isError ? (
@@ -86,5 +99,6 @@ const styles = StyleSheet.create({
   heading: { marginTop: 18, marginBottom: 15, color: colors.muted },
   trips: { gap: 14 },
   failed: { gap: space[4], marginTop: space[6] },
+  problem: { marginTop: space[3] },
   again: { alignItems: 'center', marginTop: 27 },
 });

@@ -8,7 +8,7 @@ import { routes } from '../../../mocks/routes';
 import { formatClock, indiaDate, minutesUntil, startOfDay, weekday } from '../../lib/time';
 import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
-import { nextArrivals } from './arrivals';
+import { isLowConfidence, nextArrivals } from './arrivals';
 import { applyEta, applyPosition, applyStatus, keepNewer } from './liveUpdates';
 import { minutesSilent } from './silence';
 
@@ -115,4 +115,15 @@ it('works in India time', () => {
   expect(weekday(lateEvening)).toBe(7);
   expect(formatClock(startOfDay(lateEvening))).toBe('00:00');
   expect(minutesUntil(418_000, 0)).toBe(7);
+});
+
+it('shows a bus with fewer than two trusted riders in the low-confidence style', () => {
+  const bus = (sharers: number, trusted: number) =>
+    ({ position: { sharers, trusted } }) as unknown as LiveBus;
+  // One rider of low trust, or one from a mock-location app, which the server counts as untrusted.
+  expect(isLowConfidence(bus(1, 0))).toBe(true);
+  expect(isLowConfidence(bus(1, 1))).toBe(true);
+  // Two sharing, but one of them doubted.
+  expect(isLowConfidence(bus(2, 1))).toBe(true);
+  expect(isLowConfidence(bus(2, 2))).toBe(false);
 });

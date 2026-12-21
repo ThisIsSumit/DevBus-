@@ -8,7 +8,7 @@ import {
 import { useEffect } from 'react';
 
 import { liveService } from '../api';
-import { applyEta, applyPosition, applyStatus, keepNewer } from '../liveUpdates';
+import { applyEta, applyPosition, applyReport, applyStatus, keepNewer } from '../liveUpdates';
 
 /** Events arrive in bursts, two for every bus. Shown together, they cost one redraw instead of many. */
 const BURST_MS = 100;
@@ -74,6 +74,7 @@ function useLiveQueries<Combined>(
       return liveService.subscribe(routeRoom(routeId), {
         'bus.position': (position) => update((buses) => applyPosition(buses, position)),
         'bus.eta': (eta) => update((buses) => applyEta(buses, eta)),
+        'trip.report': (report) => update((buses) => applyReport(buses, report)),
         'trip.status': (change) => {
           update((buses) => applyStatus(buses, change));
           if (change.routeId !== routeId) return;

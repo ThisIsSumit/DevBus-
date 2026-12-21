@@ -30,7 +30,7 @@ export function VerifyStep({ routes, routeId, onVerified }: VerifyStepProps) {
   const mounted = useMounted();
   const [pin, setPin] = useState('');
   const [picked, setPicked] = useState<Route>();
-  const [problem, setProblem] = useState<'short' | 'wrongPin' | 'failed'>();
+  const [problem, setProblem] = useState<'short' | ConductorError['reason'] | 'failed'>();
   const [rejected, setRejected] = useState(false);
   const [shakes, setShakes] = useState(0);
   const [checking, setChecking] = useState(false);

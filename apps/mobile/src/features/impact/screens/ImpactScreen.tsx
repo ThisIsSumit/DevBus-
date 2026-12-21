@@ -60,7 +60,7 @@ export function ImpactScreen() {
 
         {data ? (
           // A new key plays the entrances again.
-          <Summary key={finished} impact={data} />
+          <Summary key={finished} impact={data} finished={finished !== undefined} />
         ) : isError ? (
           <View style={styles.failed}>
             <Text style={[typeFor(type.message, failed), styles.soft]}>{failed}</Text>
@@ -94,7 +94,7 @@ export function ImpactScreen() {
   );
 }
 
-function Summary({ impact }: { impact: Impact }) {
+function Summary({ impact, finished }: { impact: Impact; finished: boolean }) {
   const { t } = useTranslation();
   const { data: routes } = useRoutes();
   const now = useNow(60_000);
@@ -118,7 +118,7 @@ function Summary({ impact }: { impact: Impact }) {
       <Text accessibilityRole="header" style={[typeFor(type.item, badgesTitle), styles.badges]}>
         {badgesTitle}
       </Text>
-      <BadgeGrid earned={badges} />
+      <BadgeGrid earned={badges} fresh={finished ? lastTrip?.newBadges : undefined} />
     </>
   );
 }

@@ -20,6 +20,7 @@ import { TripDetails } from '../components/TripDetails';
 import { TripHeader, UpdatedChip } from '../components/TripHeader';
 import { TripMap } from '../components/TripMap';
 import { useTrip } from '../hooks/useTrip';
+import { useTripView } from '../hooks/useTripView';
 import { destinationOf, stopsOnTrip } from '../trip';
 
 const HEADER_TOP = 12;
@@ -85,6 +86,7 @@ function LiveTrip({ bus, route, yourStopId, cardTop, headerTop, onBack }: LiveTr
   const language = useLanguage();
   const reportSheet = useRef<BottomSheetHandle>(null);
   const { tripId, updatedAt } = bus.position;
+  useTripView(tripId, useIsFocused());
   const stops = stopsOnTrip(route, bus);
   const destination = destinationOf(stops, yourStopId);
   if (!destination) return null;

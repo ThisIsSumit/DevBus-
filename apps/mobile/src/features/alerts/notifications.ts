@@ -15,10 +15,17 @@ import { Platform } from 'react-native';
 
 import { colors } from '@/theme/tokens';
 
+import { askOnBus } from '@/features/sharing/onBus';
+
 import { showPushedArrival } from './push';
 import { isSameReminder, type Reminder } from './reminders';
 
-const CHANNELS = { arrivals: 'arrivals', late: 'late', shown: 'shown' } as const;
+const CHANNELS = {
+  arrivals: 'arrivals',
+  late: 'late',
+  shown: 'shown',
+  sharing: 'sharing',
+} as const;
 /** Two long buzzes, to feel in a pocket on a noisy road. */
 const ARRIVAL_BUZZ = [0, 500, 250, 500];
 
@@ -57,6 +64,11 @@ setNotificationHandler({
       }
       return HIDDEN;
     }
+    // The open app asks by itself.
+    if (pushed?.kind === 'onBus') {
+      askOnBus(pushed.tripId);
+      return HIDDEN;
+    }
     const quiet = identifier.startsWith(QUIET);
     const show = (shownInApp.get(identifier) ?? 0) < Date.now();
     return {
@@ -80,6 +92,11 @@ export async function nameChannels(names: Record<keyof typeof CHANNELS, string>)
   });
   await setNotificationChannelAsync(CHANNELS.late, {
     name: names.late,
+    importance: AndroidImportance.HIGH,
+    lockscreenVisibility: open,
+  });
+  await setNotificationChannelAsync(CHANNELS.sharing, {
+    name: names.sharing,
     importance: AndroidImportance.HIGH,
     lockscreenVisibility: open,
   });

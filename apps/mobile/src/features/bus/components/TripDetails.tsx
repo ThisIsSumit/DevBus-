@@ -12,6 +12,7 @@ import {
 } from '@/components/ui';
 import { SetAlertSheet } from '@/features/alerts/components/SetAlertSheet';
 import { useHeadingText } from '@/features/map/hooks/useHeadingText';
+import { reportBadges } from '@/features/report/badges';
 import { headingAt } from '@/features/tracking/arrivals';
 import { useLanguage } from '@/i18n';
 import { formatClock } from '@/lib/time';
@@ -83,7 +84,12 @@ export function TripDetails({ bus, route, stops, destination, yourStopId }: Trip
           label={sharers === 1 ? t('bus.oneSharing') : t('bus.sharing', { n: sharers })}
         />
         <InfoChip tone={confidenceTones[level]} label={confidence} />
-        {bus.fullness ? <InfoChip tone="plain" label={t(`bus.fullness.${bus.fullness}`)} /> : null}
+        {bus.fullness === 'seatsFree' ? (
+          <InfoChip tone="plain" label={t('bus.fullness.seatsFree')} />
+        ) : null}
+        {reportBadges(t, bus).map(({ kind, label }) => (
+          <InfoChip key={kind} tone={kind === 'breakdown' ? 'alert' : 'plain'} label={label} />
+        ))}
       </View>
 
       {destination.reason === 'arrives' && destination.time ? (

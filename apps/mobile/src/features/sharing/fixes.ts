@@ -28,6 +28,8 @@ export type Fix = Position & {
   accuracy: number | null;
   speed: number | null;
   heading: number | null;
+  /** Android says a mock-location app made it. The server then trusts the rider less. */
+  mocked?: boolean;
 };
 
 type Spot = Position & { at: number };

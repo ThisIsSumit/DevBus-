@@ -1,4 +1,6 @@
+import type { Route } from '@devbus/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +13,7 @@ import { colors, space, type } from '@/theme/tokens';
 import { DutyPanel } from '../components/DutyPanel';
 import { VerifyStep } from '../components/VerifyStep';
 import { useDuty } from '../hooks/useDuty';
+import { goOffDuty, goOnDuty, type DutyProblem } from '../onDuty';
 
 export function ConductorScreen() {
   const { t } = useTranslation();
@@ -20,6 +23,7 @@ export function ConductorScreen() {
   const { step } = useLocalSearchParams<{ step?: string }>();
   const { data: routes = [] } = useRoutes();
   const { duty, setDuty } = useDuty();
+  const [problem, setProblem] = useState<DutyProblem>();
   const title = t('impact.conductor');
 
   const route = routes.find(({ id }) => id === duty?.routeId);
@@ -27,8 +31,21 @@ export function ConductorScreen() {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/impact'));
 
+  const changeDuty = async (next: Route, onDuty: boolean) => {
+    setProblem(undefined);
+    if (!onDuty) return goOffDuty(next.id);
+    const found = await goOnDuty(next);
+    // Sharing needs the rider's yes, and the phone's location.
+    if (found === 'noConsent' || found === 'notAllowed') {
+      const denied = found === 'notAllowed' ? { denied: '1' } : {};
+      router.push({ pathname: '/consent', params: { next: 'conductor', ...denied } });
+    } else setProblem(found);
+  };
+
   const start = (routeId: string) => {
-    setDuty({ routeId, onDuty: true });
+    const verified = routes.find(({ id }) => id === routeId);
+    setDuty({ routeId, onDuty: false });
+    if (verified) void changeDuty(verified, true);
     if (step !== 'verify') return;
     // The panel is already there, underneath this step.
     if (router.canGoBack()) router.back();
@@ -59,7 +76,8 @@ export function ConductorScreen() {
           <DutyPanel
             route={route}
             onDuty={duty.onDuty}
-            onChange={(onDuty) => setDuty({ ...duty, onDuty })}
+            onChange={(onDuty) => void changeDuty(route, onDuty)}
+            problem={problem === 'noConsent' || problem === 'notAllowed' ? undefined : problem}
             onVerifyAgain={() =>
               router.push({ pathname: '/conductor', params: { step: 'verify' } })
             }

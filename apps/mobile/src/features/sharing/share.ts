@@ -24,6 +24,8 @@ export type Share = {
   seen?: boolean;
   /** A recorded trip, in development builds. The GPS stays off. */
   replay?: boolean;
+  /** Shared by a conductor on duty: it goes on to the last stop, also through long waits. */
+  conductor?: boolean;
 };
 
 const SHARE_KEY = 'share';

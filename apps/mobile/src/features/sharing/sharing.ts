@@ -1,4 +1,4 @@
-import type { Direction, Route } from '@devbus/shared';
+import type { Direction, RiderMode, Route } from '@devbus/shared';
 import { getBatteryLevelAsync } from 'expo-battery';
 import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications';
 import { AppState } from 'react-native';
@@ -10,7 +10,7 @@ import { getSession } from '../../lib/session';
 
 import { sharingService } from './api/sharingService';
 import { advance, STILL_FOR_MS, type EndReason, type Fix } from './fixes';
-import { findGpsProblem, isGpsOn, startGps, stopGps, type GpsProblem } from './gps';
+import { findGpsProblem, isGpsOn, startGps, stopGps, type GpsNotice, type GpsProblem } from './gps';
 import { tellEnded } from './notice';
 import { outbox } from './outbox';
 import {
@@ -35,6 +35,22 @@ export type NewShare = {
   direction: Direction;
   dropStopId: string;
   replay?: boolean;
+  /** "conductor" for a conductor on duty. */
+  mode?: RiderMode;
+};
+
+/**
+ * Wants the GPS on while nothing is shared, as a conductor on duty does between trips. Its
+ * notice is the notification then, and it takes the fixes.
+ */
+export type Watcher = {
+  notice: () => GpsNotice | undefined;
+  take: (fixes: Fix[]) => Promise<void>;
+};
+
+let watcher: Watcher | undefined;
+export const setWatcher = (next: Watcher | undefined) => {
+  watcher = next;
 };
 
 /** The app was closed for this long: the trip is over, whatever it was. */
@@ -56,7 +72,7 @@ export function startSharing(trip: NewShare) {
 }
 
 async function start(trip: NewShare): Promise<SharingProblem | undefined> {
-  const { busId, route, direction, dropStopId, replay } = trip;
+  const { busId, route, direction, dropStopId, replay, mode = 'rider' } = trip;
   if (!(await getSession())) return 'signedOut';
   const problem = replay ? undefined : await findGpsProblem();
   if (problem) return problem;
@@ -69,6 +85,7 @@ async function start(trip: NewShare): Promise<SharingProblem | undefined> {
   try {
     tripId = await sharingService.join(
       trip.tripId ? { tripId: trip.tripId } : { scheduledTripId: trip.scheduledTripId },
+      mode,
     );
   } catch (error) {
     return problemOf(error);
@@ -89,11 +106,12 @@ async function start(trip: NewShare): Promise<SharingProblem | undefined> {
       paused: false,
       progress: {},
       replay,
+      ...(mode === 'conductor' && { conductor: true }),
     },
     route,
   );
   try {
-    await (replay ? stopGps() : startGps(stopName()));
+    await (replay ? stopGps() : startGps(sharingNotice()));
   } catch (error) {
     console.warn('Could not start the GPS', error);
     changeShare({ seen: true });
@@ -138,7 +156,7 @@ export async function resumeSharing(): Promise<SharingProblem | undefined> {
     // The rider may have ended the trip while the phone was asking.
     if (!runningShare()) return undefined;
     try {
-      await startGps(stopName());
+      await startGps(sharingNotice());
     } catch {
       return 'failed';
     }
@@ -160,9 +178,16 @@ export async function endSharing(reason: EndReason | 'rider') {
 
   const { queue } = outbox();
   queue.addLeave(share.tripId);
-  await stopGps().catch(() => undefined);
+  await idle();
   void send(true);
   return true;
+}
+
+/** With nothing shared: the GPS goes off, unless something watches between trips. */
+async function idle() {
+  const notice = watcher?.notice();
+  if (notice) await startGps(notice).catch(() => undefined);
+  else await stopGps().catch(() => undefined);
 }
 
 let handling = Promise.resolve();
@@ -181,6 +206,10 @@ async function handle(fixes: Fix[], source: 'gps' | 'replay') {
   const battery = await batteryLevel();
   const share = runningShare();
   const fromGps = source === 'gps';
+  if (!share && fromGps && watcher?.notice()) {
+    await watcher.take(fixes);
+    return;
+  }
   if (!share || share.paused || fromGps === (share.replay === true)) {
     // Left on by mistake, as when the app was closed in the middle of ending.
     if (fromGps) await stopGps();
@@ -196,7 +225,7 @@ async function handle(fixes: Fix[], source: 'gps' | 'replay') {
     const step = advance(progress, fix, road);
     progress = step.progress;
     if (step.save) {
-      const { at, lat, lng, accuracy, speed, heading } = fix;
+      const { at, lat, lng, accuracy, speed, heading, mocked = false } = fix;
       queue.add(share.tripId, {
         recordedAt: new Date(at).toISOString(),
         lat,
@@ -206,9 +235,11 @@ async function handle(fixes: Fix[], source: 'gps' | 'replay') {
         speed,
         heading,
         battery,
+        mocked,
       });
     }
-    if (step.end) {
+    // A conductor's bus may wait long at a stop on the way, and the conductor stays with it.
+    if (step.end && !(step.end === 'still' && share.conductor)) {
       changeShare({ progress });
       await endSharing(step.end);
       return;
@@ -232,7 +263,8 @@ async function send(force = false) {
 /** Every few seconds while the app is open. In the background, each fix does this instead. */
 export async function checkSharing() {
   const share = runningShare();
-  if (share && !share.paused && !share.replay && Date.now() - lastFixAt > STILL_FOR_MS) {
+  const quiet = Date.now() - lastFixAt > STILL_FOR_MS;
+  if (share && !share.paused && !share.replay && !share.conductor && quiet) {
     await endSharing('still');
   }
   await send();
@@ -251,8 +283,9 @@ export async function continueSharing() {
     await endSharing('rider');
   } else if (share && !share.paused && !share.replay && !on) {
     // Without permission any more it stays paused, and "Resume" asks for it again.
-    await startGps(stopName()).catch(() => changeShare({ paused: true }));
+    await startGps(sharingNotice()).catch(() => changeShare({ paused: true }));
   }
+  if (!runningShare()) await idle();
   if (getShare()) await send(true);
 }
 
@@ -260,3 +293,8 @@ function stopName() {
   const stop = dropStop();
   return (i18n.language === 'hi' ? stop?.nameHi : stop?.nameEn) ?? '';
 }
+
+const sharingNotice = (): GpsNotice => ({
+  title: i18n.t('share.notification'),
+  body: i18n.t('share.notificationDetail', { stop: stopName() }),
+});

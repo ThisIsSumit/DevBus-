@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import '@/i18n';
 import { AlertCenter } from '@/features/alerts/components/AlertCenter';
+import { OnBusDialog } from '@/features/sharing/components/OnBusDialog';
 import { SharingCenter } from '@/features/sharing/components/SharingCenter';
 import { queryClient } from '@/lib/queryClient';
 import { colors } from '@/theme/tokens';
@@ -68,6 +69,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: styles.screen }} />
           <AlertCenter />
           <SharingCenter />
+          <OnBusDialog />
         </BottomSheetModalProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

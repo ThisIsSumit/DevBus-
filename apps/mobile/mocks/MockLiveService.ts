@@ -194,6 +194,7 @@ function snapshot(run: Run, now: number): LiveBus | undefined {
     direction: bus.direction,
     status: bus.status,
     fullness: bus.fullness,
+    breakdown: bus.breakdown ?? false,
     position: {
       tripId: `${bus.id}-${trip + 1}`,
       lat,

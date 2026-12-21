@@ -119,9 +119,7 @@
       "low": "Low confidence"
     },
     "fullness": {
-      "seatsFree": "Seats: a few free",
-      "standing": "Standing room only",
-      "packed": "Packed"
+      "seatsFree": "Seats: a few free"
     },
     "alert": "Alert me {{n}} min before",
     "alertOff": "Off · tap to get a buzz",
@@ -228,7 +226,16 @@
     "failed": "Couldn’t send your report. Check your connection, then try again.",
     "thanks": "Thanks for the heads-up",
     "thanksDetail": "People waiting at stops ahead will see \"{{label}}\" on this bus.",
+    "thanksWaiting": "{{n}} people waiting at stops ahead will see \"{{label}}\" on this bus.",
+    "thanksWaitingOne": "1 person waiting at a stop ahead will see \"{{label}}\" on this bus.",
+    "thanksCancelled": "This bus is off the map now, so people waiting ahead know it isn’t coming.",
+    "thanksCancelledWaiting": "{{n}} people waiting ahead now know this bus isn’t coming.",
+    "thanksCancelledWaitingOne": "1 person waiting ahead now knows this bus isn’t coming.",
+    "thanksCancelledPending": "Once another rider says so too, people waiting ahead will see that it’s cancelled.",
     "thanksWrongBus": "We’ll check which bus this really is.",
+    "badge": {
+      "breakdown": "Breakdown reported"
+    },
     "done": "Done"
   },
   "impact": {
@@ -341,6 +348,7 @@
     "arrivals": "Your bus is coming",
     "lateChannel": "Your bus is late",
     "shownChannel": "Alerts already shown in DevBus",
+    "sharingChannel": "Questions while you share",
     "trip": "Your bus is {{n}} min away",
     "tripDetail": "{{bus}}. {{stop}} at about {{clock}} · live, {{confidence}}.",
     "weekly": "{{name}}: in {{n}} min",
@@ -364,7 +372,8 @@
     "problem": {
       "short": "Enter all {{n}} digits.",
       "wrongPin": "That PIN is not right. Check it with your depot coordinator.",
-      "failed": "Couldn’t check the PIN. Check your connection, then try again."
+      "failed": "Couldn’t check the PIN. Check your connection, then try again.",
+      "tooMany": "Too many wrong PINs. Wait 15 minutes, then try again."
     },
     "verified": "Conductor · verified",
     "on": "On duty",
@@ -376,7 +385,15 @@
     "tripsDoneLabel": "{{done}} of {{all}} trips done today",
     "trips": "Today's trips",
     "again": "See the verify step",
-    "failed": "Couldn’t load today’s trips. Check your connection, then try again."
+    "failed": "Couldn’t load today’s trips. Check your connection, then try again.",
+    "notice": "On duty · DevBus",
+    "noticeDetail": "Each trip of your bus is shared from its first stop. Nothing is shared now."
+  },
+  "onBus": {
+    "title": "Are you on this bus?",
+    "detail": "Your phone seems more than 300 m from the others sharing this bus. If you got off or took another one, stop sharing it.",
+    "no": "No, stop",
+    "yes": "Yes, I’m on it"
   },
   "board": {
     "title": "Are you on this bus?",

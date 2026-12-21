@@ -12,6 +12,8 @@ export type MockBus = {
   confidence: number;
   status: 'live' | 'delayed';
   fullness: Fullness | null;
+  /** A rider said it broke down. */
+  breakdown?: boolean;
 };
 
 /** What the Home, Search and Routes designs show. Mandi has no live bus on purpose. */

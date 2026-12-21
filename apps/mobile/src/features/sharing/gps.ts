@@ -9,7 +9,6 @@ import {
   type LocationObject,
 } from 'expo-location';
 
-import { i18n } from '../../i18n';
 import { colors } from '../../theme/tokens';
 
 import type { Fix } from './fixes';
@@ -32,19 +31,23 @@ export async function findGpsProblem(): Promise<GpsProblem | undefined> {
   return (await hasServicesEnabledAsync()) ? undefined : 'gpsOff';
 }
 
+/** What the notification of the running GPS says. */
+export type GpsNotice = { title: string; body: string };
+
 /**
  * Fixes go to the task in task.ts, also with the screen off: the notification makes it a foreground
- * service, so "while using the app" is enough permission. Only works while the app is open.
+ * service, so "while using the app" is enough permission. Only works while the app is open. Asked
+ * again while it runs, it only changes the notification.
  */
-export async function startGps(stopName: string) {
+export async function startGps(notice: GpsNotice) {
   await startLocationUpdatesAsync(GPS_TASK, {
     accuracy: Accuracy.High,
     timeInterval: FIX_EVERY_MS,
     // Android would wait for both the time and the distance. The rule of 50 m is in fixes.ts.
     distanceInterval: 0,
     foregroundService: {
-      notificationTitle: i18n.t('share.notification'),
-      notificationBody: i18n.t('share.notificationDetail', { stop: stopName }),
+      notificationTitle: notice.title,
+      notificationBody: notice.body,
       notificationColor: colors.pine,
     },
   });
@@ -59,11 +62,12 @@ export const isGpsOn = () => hasStartedLocationUpdatesAsync(GPS_TASK);
 /** A negative number means the phone does not know. */
 const known = (value: number | null) => (value === null || value < 0 ? null : value);
 
-export const toFix = ({ timestamp, coords }: LocationObject): Fix => ({
+export const toFix = ({ timestamp, coords, mocked }: LocationObject): Fix => ({
   at: Math.round(timestamp),
   lat: coords.latitude,
   lng: coords.longitude,
   accuracy: known(coords.accuracy),
   speed: known(coords.speed),
   heading: known(coords.heading),
+  mocked: mocked === true,
 });

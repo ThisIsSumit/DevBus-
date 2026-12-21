@@ -1,8 +1,11 @@
 import type { Badge } from '@devbus/shared';
+import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { PopIn } from '@/components/motion';
 import { Icon, type IconName } from '@/components/ui';
+import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
 
@@ -13,8 +16,23 @@ const BADGES: { badge: Badge; icon: IconName; color: string; background: string 
   { badge: 'fifty_trips', icon: 'route', color: colors.pine, background: colors.mint },
 ];
 
-export function BadgeGrid({ earned }: { earned: Badge[] }) {
+/** After the numbers have counted up and today's dot has popped. */
+const NEW_BADGE_AT = 1200;
+
+type BadgeGridProps = {
+  earned: Badge[];
+  /** Earned by the trip just finished: each pops in, and the phone buzzes once. */
+  fresh?: Badge[];
+};
+
+export function BadgeGrid({ earned, fresh = [] }: BadgeGridProps) {
   const { t } = useTranslation();
+  const anyFresh = fresh.length > 0;
+  useEffect(() => {
+    if (!anyFresh) return;
+    const timer = setTimeout(haptics.success, NEW_BADGE_AT);
+    return () => clearTimeout(timer);
+  }, [anyFresh]);
   return (
     <View style={styles.grid}>
       {BADGES.map(({ badge, icon, color, background }) => {
@@ -27,13 +45,15 @@ export function BadgeGrid({ earned }: { earned: Badge[] }) {
             accessibilityLabel={`${name}: ${t(locked ? 'impact.locked' : 'impact.earned')}`}
             style={styles.badge}
           >
-            <View style={[styles.tile, locked ? styles.locked : { backgroundColor: background }]}>
-              <Icon
-                name={locked ? 'lock' : icon}
-                size={locked ? 24 : 28}
-                color={locked ? colors.locked : color}
-              />
-            </View>
+            <Tile fresh={fresh.includes(badge)}>
+              <View style={[styles.tile, locked ? styles.locked : { backgroundColor: background }]}>
+                <Icon
+                  name={locked ? 'lock' : icon}
+                  size={locked ? 24 : 28}
+                  color={locked ? colors.locked : color}
+                />
+              </View>
+            </Tile>
             <Text style={[typeFor(type.tabActive, name), locked ? styles.mutedName : styles.name]}>
               {name}
             </Text>
@@ -42,6 +62,10 @@ export function BadgeGrid({ earned }: { earned: Badge[] }) {
       })}
     </View>
   );
+}
+
+function Tile({ fresh, children }: { fresh: boolean; children: ReactNode }) {
+  return fresh ? <PopIn delay={NEW_BADGE_AT}>{children}</PopIn> : children;
 }
 
 const styles = StyleSheet.create({

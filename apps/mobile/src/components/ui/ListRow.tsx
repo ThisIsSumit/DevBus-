@@ -18,6 +18,8 @@ type ListRowProps = {
   subtitle?: string | string[];
   /** Shows the pulsing live dot before the subtitle. */
   live?: boolean;
+  /** A line under the subtitle, like what riders reported. alert ones are red. */
+  notes?: { label: string; alert?: boolean }[];
   /** Badge, EtaText, Switch or similar. */
   right?: ReactNode;
   /** plain: on paper with a line below. card: white card. muted: grey card for scheduled buses. */
@@ -35,6 +37,7 @@ export function ListRow({
   title,
   subtitle,
   live = false,
+  notes = [],
   right,
   variant = 'plain',
   onPress,
@@ -55,6 +58,7 @@ export function ListRow({
             <Subtitle text={subtitle} />
           </View>
         ) : null}
+        {notes.length > 0 ? <Notes notes={notes} /> : null}
       </View>
       {right}
     </>
@@ -92,6 +96,19 @@ function Subtitle({ text }: { text: string | string[] }) {
   );
 }
 
+function Notes({ notes }: { notes: NonNullable<ListRowProps['notes']> }) {
+  return (
+    <Text style={[typeFor(type.meta, notes.map(({ label }) => label).join(' ')), styles.notes]}>
+      {notes.map(({ label, alert }, index) => (
+        <Fragment key={label}>
+          {index > 0 ? ' · ' : null}
+          <Text style={alert ? styles.alert : undefined}>{label}</Text>
+        </Fragment>
+      ))}
+    </Text>
+  );
+}
+
 const variants = StyleSheet.create({
   plain: {
     gap: 14,
@@ -123,4 +140,6 @@ const styles = StyleSheet.create({
   subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: DOT, height: DOT, borderRadius: radii.pill, backgroundColor: colors.liveDot },
   subtitle: { flexShrink: 1, color: colors.muted },
+  notes: { marginTop: 2, color: colors.soft },
+  alert: { color: colors.signalText },
 });

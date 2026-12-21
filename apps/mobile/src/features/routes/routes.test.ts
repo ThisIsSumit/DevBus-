@@ -25,6 +25,7 @@ const bus = (
   direction,
   status: 'live',
   fullness: null,
+  breakdown: false,
   position: {
     tripId,
     lat: 31.6,

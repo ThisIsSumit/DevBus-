@@ -10,7 +10,11 @@ import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, space, type } from '@/theme/tokens';
 
+import { endSharing } from '@/features/sharing/sharing';
+import { runningShare } from '@/features/sharing/share';
+
 import { reportService } from '../api';
+import { thanksMessage } from '../thanks';
 
 import { FullnessOption, ReportOption } from './ReportOption';
 
@@ -36,12 +40,16 @@ export function ReportSheet({ ref, tripId, town }: ReportSheetProps) {
   const [picked, setPicked] = useState<ReportType>();
   const [fullness, setFullness] = useState<Fullness>();
 
-  const { mutate, reset, isPending, isError, isSuccess } = useMutation({
+  const { mutate, reset, data, isPending, isError, isSuccess } = useMutation({
     mutationFn: reportService.send,
-    onSuccess: () => {
+    onSuccess: (_result, report) => {
       haptics.success();
-      // The live bus screen says how full it is.
+      // The live bus screen says how full it is, or that it is gone.
       void client.invalidateQueries({ queryKey: ['liveBuses'] });
+      // The server took the rider off this bus: the phone stops sharing it too.
+      if (report.type === 'wrong_bus' && runningShare()?.tripId === report.tripId) {
+        void endSharing('rider');
+      }
     },
   });
 
@@ -51,12 +59,16 @@ export function ReportSheet({ ref, tripId, town }: ReportSheetProps) {
     if (picked) mutate({ tripId, type: picked, fullness: (crowded && fullness) || null });
   };
 
-  const label = [
-    picked && t(`report.type.${picked}`),
-    crowded && fullness && t(`report.fullness.${fullness}`),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  // As the badge on the bus says it.
+  const label =
+    picked === 'breakdown'
+      ? t('report.badge.breakdown')
+      : [
+          picked && t(`report.type.${picked}`),
+          crowded && fullness && t(`report.fullness.${fullness}`),
+        ]
+          .filter(Boolean)
+          .join(' · ');
   const howFull = t('report.howFull');
   const failed = t('report.failed');
 
@@ -76,13 +88,9 @@ export function ReportSheet({ ref, tripId, town }: ReportSheetProps) {
         reset();
       }}
     >
-      {isSuccess ? (
+      {isSuccess && picked && data ? (
         <Thanks
-          message={
-            picked === 'wrong_bus'
-              ? t('report.thanksWrongBus')
-              : t('report.thanksDetail', { label })
-          }
+          message={thanksMessage(t, picked, label, data)}
           onDone={() => sheet.current?.close()}
         />
       ) : (

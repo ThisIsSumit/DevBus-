@@ -1,6 +1,5 @@
 import {
   dutyTrip,
-  impact as impactSchema,
   liveBus,
   repeatingAlert,
   route as routeSchema,
@@ -18,7 +17,6 @@ import { distanceBetween } from '../src/lib/geo';
 import { YOUR_STOP_ID } from '../src/stores/mapSelection';
 
 import { repeatingAlerts } from './alerts';
-import { impact } from './impact';
 import { departuresOf } from './departures';
 import { UNA_BUS_STAND_ID, UNA_ROUTE_ID } from './ids';
 import { MockLiveService } from './MockLiveService';
@@ -35,7 +33,6 @@ describe('mock data', () => {
     routes.forEach((route) => routeSchema.parse(route));
     scheduledTrips.forEach((trip) => scheduledTrip.parse(trip));
     repeatingAlerts.forEach((alert) => repeatingAlert.parse(alert));
-    impactSchema.parse(impact);
   });
 
   it('keeps every stop on its road, in order', () => {

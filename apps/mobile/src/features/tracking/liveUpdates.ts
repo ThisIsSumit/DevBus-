@@ -1,4 +1,4 @@
-import type { BusEta, BusPosition, LiveBus, TripStatusChange } from '@devbus/shared';
+import type { BusEta, BusPosition, LiveBus, TripReport, TripStatusChange } from '@devbus/shared';
 
 /** Each takes the buses of one route and returns them with one event applied. */
 
@@ -40,4 +40,12 @@ export function applyStatus(buses: LiveBus[], { tripId, status }: TripStatusChan
     return buses.filter((bus) => bus.position.tripId !== tripId);
   }
   return buses.map((bus) => (bus.position.tripId === tripId ? { ...bus, status } : bus));
+}
+
+/** What a rider told: how full the bus is, or that it broke down. */
+export function applyReport(buses: LiveBus[], { tripId, type, fullness }: TripReport) {
+  return buses.map((bus) => {
+    if (bus.position.tripId !== tripId) return bus;
+    return type === 'crowded' ? { ...bus, fullness } : { ...bus, breakdown: true };
+  });
 }

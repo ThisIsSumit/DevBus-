@@ -35,9 +35,10 @@ export function AlertCenter() {
   const arrivals = t('notify.arrivals');
   const late = t('notify.lateChannel');
   const shown = t('notify.shownChannel');
+  const sharing = t('notify.sharingChannel');
   useEffect(() => {
-    nameChannels({ arrivals, late, shown }).catch(() => undefined);
-  }, [arrivals, late, shown]);
+    nameChannels({ arrivals, late, shown, sharing }).catch(() => undefined);
+  }, [arrivals, late, shown, sharing]);
 
   // The rider may have been in the phone's settings.
   useEffect(() => {

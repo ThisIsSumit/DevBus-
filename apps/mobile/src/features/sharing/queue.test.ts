@@ -19,6 +19,7 @@ const point = (at: number): LocationPoint => ({
   speed: 9.5,
   heading: 120,
   battery: 0.8,
+  mocked: false,
 });
 
 let queue: Queue;

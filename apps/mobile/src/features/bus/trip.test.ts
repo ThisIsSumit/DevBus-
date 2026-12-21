@@ -22,6 +22,7 @@ function bus(direction: LiveBus['direction'], confidence = 0.9): LiveBus {
     direction,
     status: 'live',
     fullness: null,
+    breakdown: false,
     position: {
       tripId: 'una-x-1',
       lat: 31.5,

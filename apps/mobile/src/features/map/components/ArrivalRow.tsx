@@ -2,6 +2,7 @@ import type { LiveBus } from '@devbus/shared';
 import { useTranslation } from 'react-i18next';
 
 import { EtaText, ListRow } from '@/components/ui';
+import { reportBadges } from '@/features/report/badges';
 import { canBoard } from '@/features/sharing/board';
 import { isLowConfidence, type Arrival } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
@@ -69,6 +70,10 @@ export function ArrivalRow({ arrival, now, onPressBus, onPressScheduled }: Arriv
                 : t(bus.status === 'delayed' ? 'home.late' : 'home.onTime'),
             })
       }
+      notes={reportBadges(t, bus).map(({ kind, label }) => ({
+        label,
+        alert: kind === 'breakdown',
+      }))}
       right={
         <EtaText
           // The list reuses rows: a new bus must not roll on from the last one's minutes.

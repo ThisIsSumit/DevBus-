@@ -1,5 +1,4 @@
-import { mockImpactService } from '@/mocks/mockImpactService';
-
+import { apiImpactService } from './apiImpactService';
 import type { ImpactService } from './impactService';
 
-export const impactService: ImpactService = mockImpactService;
+export const impactService: ImpactService = apiImpactService;

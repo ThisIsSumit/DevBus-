@@ -141,6 +141,8 @@ const tones = {
     backgroundColor: colors.surface,
     color: colors.ink,
   },
+  /** Something wrong with the bus that riders reported, like a breakdown: the colours of "Late". */
+  alert: { backgroundColor: colors.lateTint, color: colors.signalText },
   /** Low confidence: dashed, like its bus on the map. */
   uncertain: {
     minHeight: 32,
