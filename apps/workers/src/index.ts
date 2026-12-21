@@ -20,13 +20,18 @@ const { db, close } = createDb(env.DATABASE_URL);
 const redis = new Redis(env.REDIS_URL);
 redis.on('error', (error) => log.error(error, 'Redis'));
 
+const stops: (() => void | Promise<void>)[] = [];
 for (const worker of [locationWorker, etaWorker, notifyWorker, cleanupWorker]) {
-  if (worker.built) await worker.start({ db, redis, log: log.child({ worker: worker.name }) });
+  if (worker.built) {
+    stops.push(await worker.start({ db, redis, log: log.child({ worker: worker.name }) }));
+  }
   log.info(`${worker.name}: ${worker.built ? 'started' : 'not built yet'}`);
 }
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
+    // Lets a batch that has been read be saved first.
+    await Promise.all(stops.map((stop) => stop()));
     redis.disconnect();
     await close();
     process.exit(0);

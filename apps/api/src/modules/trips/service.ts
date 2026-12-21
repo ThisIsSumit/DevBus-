@@ -1,6 +1,6 @@
 import { schema, type Db } from '@devbus/db';
 import type { JoinBody, JoinedTrip, RiderMode, UserRole } from '@devbus/shared';
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 
 import { HttpError, notBuilt } from '../../errors';
 
@@ -32,7 +32,11 @@ export function joinTrip(
     if (!known) throw new HttpError('unauthorized', 'This account no longer exists');
 
     const tripId = 'tripId' in body ? body.tripId : await runOf(tx, body.scheduledTripId);
-    const running = and(eq(trips.id, tripId), inArray(trips.status, ['scheduled', 'live']));
+    const running = and(
+      eq(trips.id, tripId),
+      // A bus that went silent may still be on the road. The next point puts it back on the map.
+      or(inArray(trips.status, ['scheduled', 'live']), eq(trips.endReason, 'silence')),
+    );
     if ((await tx.$count(trips, running)) === 0) {
       throw new HttpError('not_found', 'This trip has ended');
     }

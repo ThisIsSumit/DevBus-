@@ -6,8 +6,9 @@ A rider or conductor shares their location, and everyone waiting further up the 
 move, gets an arrival time, and can be alerted before it reaches their stop.
 
 > Early development. Sign-in, routes, stops and timetables come from the API, and "I'm on this bus"
-> sends real GPS points to it. The workers that turn those points into live buses are not built yet, so
-> the buses on the map are still made up by the app. Bus alerts ring as local notifications.
+> sends real GPS points to it, which a worker turns into one position for each bus. Those positions do
+> not reach the phones yet, so the buses on the map are still made up by the app. Bus alerts ring as
+> local notifications.
 
 <!-- TODO: demo GIF of the live map. -->
 
@@ -94,11 +95,17 @@ adb shell am start -a android.intent.action.VIEW -d devbus://dev/replay
 ```
 
 It plays a GPX file, or a sample trip to Una, through the same filter, queue and upload, at up to 60
-times the speed, and can pretend there is no network. Every point ends up in the Redis stream `points`:
+times the speed, and can pretend there is no network.
+
+While it plays, the worker keeps the bus in Redis. Points have to be on the road of the trip, so sharing
+from your desk never puts a bus on the map:
 
 ```sh
-docker exec devbus-redis-1 redis-cli xlen points
+docker exec devbus-redis-1 redis-cli --scan --pattern 'bus:*'
+docker exec devbus-redis-1 redis-cli hgetall bus:<id from above>
 ```
+
+After new code with a migration, run `pnpm db:migrate` again.
 
 ### Your own road
 
@@ -130,5 +137,7 @@ docker exec devbus-postgres-1 createdb -U devbus devbus_test
 export TEST_DATABASE_URL=postgres://devbus:devbus@localhost:5433/devbus_test
 export TEST_REDIS_URL=redis://localhost:6380/1
 ```
+
+The workers' tests make a second database next to it, `devbus_test_workers`, and use Redis database 2.
 
 CI runs all checks, with both databases, on every pull request.

@@ -4,5 +4,5 @@ import type { Worker } from '../worker';
 export const etaWorker: Worker = {
   name: 'eta',
   built: false,
-  start: async () => undefined,
+  start: async () => () => undefined,
 };

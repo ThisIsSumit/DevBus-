@@ -15,6 +15,13 @@
       "when": 1797781336761,
       "tag": "0001_sessions_and_directions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797785653422,
+      "tag": "0002_trip_end_reason",
+      "breakpoints": true
     }
   ]
 }

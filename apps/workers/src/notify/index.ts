@@ -4,5 +4,5 @@ import type { Worker } from '../worker';
 export const notifyWorker: Worker = {
   name: 'notify',
   built: false,
-  start: async () => undefined,
+  start: async () => () => undefined,
 };

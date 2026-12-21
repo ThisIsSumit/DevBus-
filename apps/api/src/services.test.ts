@@ -304,11 +304,14 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       expect(await status({ scheduledTripId: departure('08:30'), mode: 'conductor' })).toBe(403);
 
       const tripId = await a.joined({ scheduledTripId: departure('10:00') });
-      const set = (value: 'completed' | 'scheduled') =>
-        app.db.update(trips).set({ status: value }).where(eq(trips.id, tripId));
-      await set('completed');
+      const set = (values: Partial<typeof trips.$inferInsert>) =>
+        app.db.update(trips).set(values).where(eq(trips.id, tripId));
+      await set({ status: 'completed', endReason: 'last_stop' });
       expect(await status({ tripId })).toBe(404);
-      await set('scheduled');
+      // Nobody was sharing for a while, but the bus may still be on the road.
+      await set({ status: 'completed', endReason: 'silence' });
+      expect(await status({ tripId })).toBe(200);
+      await set({ status: 'scheduled', endReason: null });
 
       const conductor = await rider('conductor');
       expect((await conductor.join({ tripId, mode: 'conductor' })).statusCode).toBe(200);
@@ -334,6 +337,29 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       const points = [point(30), point(-10 * 60), point(25 * 60 * 60)];
       expect((await a.post(`/trips/${tripId}/points`, { points })).statusCode).toBe(204);
       expect((await stream()).map(({ recordedAt }) => recordedAt)).toEqual([points[0]?.recordedAt]);
+    });
+
+    it('takes points of a finished trip from before its end only, and none when cancelled', async () => {
+      const a = await rider();
+      const tripId = await a.joined({ scheduledTripId: departure('08:30') });
+      const send = async (points: object[]) =>
+        (await a.post(`/trips/${tripId}/points`, { points })).statusCode;
+      const set = (values: Partial<typeof trips.$inferInsert>) =>
+        app.db.update(trips).set(values).where(eq(trips.id, tripId));
+
+      const endedAt = new Date(Date.now() - 10 * 60_000);
+      await set({ status: 'completed', endReason: 'last_stop', endedAt });
+      const [before, after] = [point(15 * 60), point(60)];
+      expect(await send([before, after])).toBe(204);
+      expect((await stream()).map(({ recordedAt }) => recordedAt)).toEqual([before.recordedAt]);
+
+      await set({ endReason: 'silence' });
+      expect(await send([after])).toBe(204);
+      expect(await stream()).toHaveLength(2);
+
+      await set({ status: 'cancelled' });
+      expect(await send([point(30)])).toBe(404);
+      await set({ status: 'scheduled', endReason: null, endedAt: null });
     });
 
     it('refuses points from someone who is not on the trip', async () => {

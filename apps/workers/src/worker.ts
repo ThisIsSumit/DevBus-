@@ -8,5 +8,6 @@ export type Worker = {
   name: string;
   /** False while only the folder exists. Such workers are listed but not started. */
   built: boolean;
-  start: (context: Context) => Promise<void>;
+  /** Resolves once it runs, with what stops it. */
+  start: (context: Context) => Promise<() => void | Promise<void>>;
 };

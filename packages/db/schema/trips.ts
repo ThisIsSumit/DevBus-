@@ -1,4 +1,4 @@
-import { REPORT_TYPES, RIDER_MODES, TRIP_STATUSES } from '@devbus/shared';
+import { REPORT_TYPES, RIDER_MODES, TRIP_END_REASONS, TRIP_STATUSES } from '@devbus/shared';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -18,6 +18,7 @@ import { scheduledTrips, stops } from './routes';
 import { users } from './users';
 
 export const tripStatusEnum = pgEnum('trip_status', TRIP_STATUSES);
+export const tripEndReasonEnum = pgEnum('trip_end_reason', TRIP_END_REASONS);
 export const riderModeEnum = pgEnum('rider_mode', RIDER_MODES);
 export const reportTypeEnum = pgEnum('report_type', REPORT_TYPES);
 
@@ -33,6 +34,7 @@ export const trips = pgTable(
     status: tripStatusEnum('status').notNull().default('scheduled'),
     startedAt: time('started_at'),
     endedAt: time('ended_at'),
+    endReason: tripEndReasonEnum('end_reason'),
   },
   (table) => [uniqueIndex('trips_run_idx').on(table.scheduledTripId, table.serviceDate)],
 );
@@ -57,7 +59,7 @@ export const tripRiders = pgTable(
 /**
  * Partitioned by day and deleted after 30 days. Drizzle cannot express partitions, so
  * the first migration has PARTITION BY and create_location_partitions() added by hand. The cleanup
- * worker has to call that function every day.
+ * worker calls that function, and drops the partitions that are too old.
  */
 export const locationPoints = pgTable(
   'location_points',

@@ -5,15 +5,16 @@ import type { FastifyInstance } from 'fastify';
 
 import { HttpError } from '../../errors';
 
-const { tripRiders } = schema;
+const { tripRiders, trips } = schema;
 
 const DAY_S = 24 * 60 * 60;
 /** The phone's clock and ours may differ a little. */
 const CLOCK_MS = 2 * 60_000;
 
 /**
- * Checks the rider is on the trip, then adds each point to the stream for the location worker. Points
- * that arrive late, after a stretch without signal, still count if they are from before the end.
+ * Checks the rider is on the trip, then adds each point to the stream for the location worker. The
+ * trip need not be live yet: its first point makes it so. Points that arrive late, after a stretch
+ * without signal, still count if they are from before the end.
  */
 export async function addPoints(
   { db, redis }: FastifyInstance,
@@ -22,19 +23,30 @@ export async function addPoints(
   { points }: LocationBatch,
 ) {
   const rides = await db
-    .select({ leftAt: tripRiders.leftAt })
+    .select({
+      leftAt: tripRiders.leftAt,
+      status: trips.status,
+      endedAt: trips.endedAt,
+      endReason: trips.endReason,
+    })
     .from(tripRiders)
+    .innerJoin(trips, eq(trips.id, tripRiders.tripId))
     .where(and(eq(tripRiders.userId, userId), eq(tripRiders.tripId, tripId)));
-  if (rides.length === 0) throw new HttpError('forbidden', 'You are not on this trip');
+  const [trip] = rides;
+  if (!trip) throw new HttpError('forbidden', 'You are not on this trip');
+  if (trip.status === 'cancelled') throw new HttpError('not_found', 'This trip was cancelled');
 
   const now = Date.now();
   const left = rides.some(({ leftAt }) => !leftAt)
     ? now
     : Math.max(...rides.map(({ leftAt }) => leftAt?.getTime() ?? 0));
+  // After silence the bus may still be driving, so that is not an end.
+  const over = trip.status === 'completed' && trip.endReason !== 'silence';
+  const until = over ? Math.min(left, trip.endedAt?.getTime() ?? left) : left;
   const inTime = new Map(
     points
       .map((point) => [Date.parse(point.recordedAt), point] as const)
-      .filter(([at]) => at > now - DAY_S * 1000 && at <= left + CLOCK_MS),
+      .filter(([at]) => at > now - DAY_S * 1000 && at <= until + CLOCK_MS),
   );
   if (inTime.size === 0) return;
 

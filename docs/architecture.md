@@ -12,12 +12,12 @@ A rider’s GPS point reaches every waiting phone in about 2–5 seconds on a go
 
 1. **Capture (phone).** A foreground service asks for a position every 20 seconds and keeps it as a point when the bus has moved about 50 m, or once a minute while it stands still, with accuracy, speed, heading and battery level. Points with accuracy worse than 50 m are dropped on the phone.
 2. **Queue (phone).** Points go into a local SQLite queue. A sender uploads them in batches of up to 20 every 15 seconds. Without a network it waits longer after each try, up to 5 minutes, and tries at once when the app is opened. Points older than a day are dropped.
-3. **Ingest (API).** `POST /v1/trips/{tripId}/points` checks the rider’s token and the trip, rejects duplicates by `(rider, recordedAt)`, and publishes each point to a Redis Stream `points`. The API stays thin and fast.
+3. **Ingest (API).** `POST /v1/trips/{tripId}/points` checks the rider’s token and the trip (which need not be live yet: its first point makes it so), rejects duplicates by `(rider, recordedAt)`, and publishes each point to a Redis Stream `points`. The API stays thin and fast.
 4. **Process (worker).** The location worker reads the stream, map-matches each point to the route’s shape, filters outliers, merges riders on the same bus into one position, and updates the live state in Redis (`bus:{tripId}`) and the hot index (`GEOADD live:{routeId}`).
 5. **Predict (worker).** The ETA worker recomputes arrival times for the stops ahead of that bus and stores them in `eta:{tripId}`.
 6. **Broadcast (realtime).** Updates go out on a WebSocket channel per route (`route:{routeId}`) at most once every 3 seconds per bus. Waiting phones animate the bus marker smoothly between updates.
 
-Raw points are also written to PostgreSQL in batches for ETA learning, then deleted after 30 days; only anonymous segment timings are kept.
+Raw points are also written to PostgreSQL in batches for ETA learning, then deleted after 30 days. Points that are off the road are not saved at all, so nobody’s walk home is kept; only anonymous segment timings are kept.
 
 ## LLD: data, APIs and events
 
@@ -33,7 +33,7 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | stops | id, name\_en, name\_hi, location (Point) | Shared across routes |
 | route\_stops | route\_id, stop\_id, seq, distance\_along\_m | Distance along the shape drives progress and ETA |
 | scheduled\_trips | id, route\_id, direction (outbound, inbound), depart\_time, days\_of\_week, operator\_note | From the published timetable; a route is used both ways |
-| trips | id, scheduled\_trip\_id, service\_date, status (scheduled, live, completed, cancelled), started\_at, ended\_at | One row per actual run of a bus |
+| trips | id, scheduled\_trip\_id, service\_date, status (scheduled, live, completed, cancelled), started\_at, ended\_at, end\_reason (last\_stop, silence) | One row per actual run of a bus |
 | trip\_riders | trip\_id, user\_id, mode (rider, conductor), joined\_at, left\_at, trust\_score | Who shared on this trip |
 | location\_points | trip\_id, user\_id, recorded\_at, location (Point), accuracy\_m, speed, heading | Partitioned by day; deleted after 30 days |
 | segment\_times | route\_id, from\_stop, to\_stop, hour\_of\_week, p50\_s, p90\_s, samples | Learned travel times; anonymous, kept |
@@ -43,10 +43,11 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 
 **Live state (Redis)**
 
-- `bus:{tripId}`: hash with lat, lng, distance\_along\_m, speed, updated\_at, sharers, confidence.
+- `bus:{tripId}`: hash with route\_id, direction, lat, lng, distance\_along\_m, speed, heading, updated\_at, sharers, confidence.
+- `riders:{tripId}`: where each rider last was. Deleted with the trip.
 - `live:{routeId}`: GEO set of live buses for map queries.
 - `eta:{tripId}`: hash of stop\_id → predicted arrival time.
-- `points`: Redis Stream feeding the location worker.
+- `points`: Redis Stream feeding the location worker, which deletes each point once it is handled.
 
 **REST API (v1)**
 
@@ -86,11 +87,13 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 **2. Map matching and progress**
 
 - Snap each point to the route shape with PostGIS (`ST_LineLocatePoint`) to get `distance_along_m`.
-- Reject a point that is more than 80 m off the shape, or that moves backwards along the route by more than 150 m.
+- Reject a point that is more than 80 m off the shape, or that moves backwards along the route by more than 150 m from the furthest place so far.
+- Three rejected points in a row that agree with each other and move forward are believed: the place before was the wrong one.
 
 **3. Merging riders on the same bus**
 
 - All riders of a trip are combined into one position: the median of their `distance_along_m` from the last 30 seconds, weighted by GPS accuracy and each rider’s trust score.
+- The 30 seconds count back from the newest point, as phones upload late. Each rider has one vote, their last place, driven on to the same moment at their speed.
 - A rider whose position stays more than 300 m from the median for over a minute is flagged as “not on this bus” and asked to check.
 
 **4. Anti-spoofing and trust**
@@ -109,5 +112,6 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 
 **6. Trip lifecycle**
 
-- A trip goes live with its first trusted point and completes when the merged position passes the last stop or no point arrives for 10 minutes.
+- A trip goes live with its first point that is accepted and less than 10 minutes old.
+- It completes within 150 m of the last stop, where the app stops sharing, if the bus has been more than 300 m away from it before. Or when no point was accepted for 10 minutes; a new point then makes it live again, because the bus may only have been without signal.
 - A rider’s sharing stops automatically within 150 m of their chosen drop stop, or when the bus has not moved for 10 minutes.
