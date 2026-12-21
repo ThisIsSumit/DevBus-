@@ -1,4 +1,5 @@
 import type { Db } from '@devbus/db';
+import { DAY_MS } from '@devbus/shared';
 import { sql } from 'drizzle-orm';
 
 import type { Worker } from '../worker';
@@ -7,7 +8,10 @@ const KEPT_DAYS = 30;
 /** More often than daily, so a restart at the wrong moment never skips a day. */
 const EVERY_MS = 6 * 60 * 60_000;
 
-/** Deletes raw location points after 30 days, and makes the table's parts for the days ahead. */
+/**
+ * Deletes raw location points and stop passes after 30 days, and makes the table's parts for the days
+ * ahead. ETAs kept for scoring go after a day: their bus never reached those stops.
+ */
 export const cleanupWorker: Worker = {
   name: 'cleanup',
   built: true,
@@ -48,6 +52,9 @@ export function cleanPoints(db: Db, now: number) {
     // Points of a day that had no partition yet.
     const oldest = new Date(now - KEPT_DAYS * 24 * 60 * 60_000).toISOString();
     await tx.execute(sql`delete from location_points_default where recorded_at < ${oldest}`);
+    await tx.execute(sql`delete from stop_passes where passed_at < ${oldest}`);
+    const yesterday = new Date(now - DAY_MS).toISOString();
+    await tx.execute(sql`delete from eta_predictions where made_at < ${yesterday}`);
     return old.map(({ name }) => name);
   });
 }

@@ -14,3 +14,14 @@ export function startOfDay(time: number) {
 export function weekday(time: number) {
   return indiaTime(time).getUTCDay() || 7;
 }
+
+/** Midnight in India at the start of a date such as "2026-12-21". */
+export const dayOf = (date: string) => Date.parse(`${date}T00:00:00+05:30`);
+
+/** "2026-12-21", the date in India. */
+export const dateOf = (time: number) => indiaTime(time).toISOString().slice(0, 10);
+
+/** 0 is Monday 00:00 to 01:00 in India, 167 is Sunday 23:00 to midnight: as in segment_times. */
+export function hourOfWeek(time: number) {
+  return (weekday(time) - 1) * 24 + indiaTime(time).getUTCHours();
+}

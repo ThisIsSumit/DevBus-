@@ -4,6 +4,7 @@ import Animated from 'react-native-reanimated';
 
 import { AnimatedPressable, usePressScale } from '@/components/motion';
 import { LiveBadge, RouteName, ScheduledBadge } from '@/components/ui';
+import { usualNote } from '@/features/tracking/usual';
 import { useLanguage } from '@/i18n';
 import { formatClock, indiaDate, minutesUntil } from '@/lib/time';
 import { typeFor } from '@/theme/hindi';
@@ -61,7 +62,10 @@ export function RouteCard({ summary, now, saved, onToggleSaved, onPress }: Route
   );
 }
 
-/** "Next at your stop in 7 min", "Next departure 09:50" or "No one sharing · scheduled 10:20" */
+/**
+ * "Next at your stop in 7 min", "Next departure 09:50" or "No one sharing · scheduled 10:20",
+ * with " · usually 6 min late" after a time of the timetable when that is so.
+ */
 function useNextText({ live, next }: RouteSummary, now: number) {
   const { t } = useTranslation();
   if (!next) return t('home.none');
@@ -69,12 +73,16 @@ function useNextText({ live, next }: RouteSummary, now: number) {
     const minutes = minutesUntil(next.time, now);
     return t('routes.nextLive', { minutes: next.lowConfidence ? `~${minutes}` : minutes });
   }
-  const today = indiaDate(next.time) === indiaDate(now);
-  const clock = today
-    ? formatClock(next.time)
-    : t('search.tomorrow', { clock: formatClock(next.time) });
-  if (live === 0) return t('routes.nobody', { clock });
-  return t(next.atStart ? 'routes.nextDeparture' : 'routes.nextScheduled', { clock });
+  // With a usual delay the timetable's own time is told, and how late it usually is.
+  const usual = usualNote(t, next.usualDelayS);
+  const time = usual ? next.timetableTime : next.time;
+  const today = indiaDate(time) === indiaDate(now);
+  const clock = today ? formatClock(time) : t('search.tomorrow', { clock: formatClock(time) });
+  const text =
+    live === 0
+      ? t('routes.nobody', { clock })
+      : t(next.atStart ? 'routes.nextDeparture' : 'routes.nextScheduled', { clock });
+  return usual ? `${text} · ${usual}` : text;
 }
 
 /** Room on the right for the star. */

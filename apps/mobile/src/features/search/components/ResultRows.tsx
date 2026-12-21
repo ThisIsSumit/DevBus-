@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { ListRow, LiveBadge } from '@/components/ui';
+import { usualNote } from '@/features/tracking/usual';
 import { useLanguage } from '@/i18n';
 import { formatClock, indiaDate, minutesUntil } from '@/lib/time';
 
@@ -63,10 +64,14 @@ export function TripRow({ result, now, onPress }: TripRowProps) {
       const minutes = minutesUntil(next.time, now);
       return t('search.liveNext', { minutes: next.lowConfidence ? `~${minutes}` : minutes });
     }
-    const today = indiaDate(next.time) === indiaDate(now);
-    const time = formatClock(next.time);
-    return t(next.atStart ? 'search.departure' : 'search.arrival', {
+    // With a usual delay the timetable's own time is told, and how late it usually is.
+    const usual = usualNote(t, next.usualDelayS);
+    const at = usual ? next.timetableTime : next.time;
+    const today = indiaDate(at) === indiaDate(now);
+    const time = formatClock(at);
+    const text = t(next.atStart ? 'search.departure' : 'search.arrival', {
       clock: today ? time : t('search.tomorrow', { clock: time }),
     });
+    return usual ? `${text} · ${usual}` : text;
   }
 }

@@ -53,7 +53,9 @@
     "lowConfidence": "कम भरोसा",
     "scheduled": "तय समय · अभी कोई शेयर नहीं कर रहा",
     "tomorrow": "तय समय · कल",
-    "noMapKey": "नक्शे के लिए Google Maps की चाहिए। apps/mobile/.env.example में GOOGLE_MAPS_API_KEY देखें।"
+    "noMapKey": "नक्शे के लिए Google Maps की चाहिए। apps/mobile/.env.example में GOOGLE_MAPS_API_KEY देखें।",
+    "usual": "तय समय {{clock}} · {{usual}}",
+    "usualTomorrow": "तय समय कल {{clock}} · {{usual}}"
   },
   "badge": {
     "live": "{{n}} लाइव",
@@ -114,7 +116,6 @@
     "sharing": "{{n}} यात्री शेयर कर रहे हैं",
     "confidence": {
       "high": "भरोसेमंद",
-      "medium": "कुछ भरोसेमंद",
       "low": "कम भरोसा"
     },
     "fullness": {
@@ -382,5 +383,9 @@
     "detail": "{{bus}}, {{clock}}. अभी कोई इसे शेयर नहीं कर रहा। आपका फ़ोन इसे आखिरी स्टॉप तक सभी इंतज़ार करने वालों को दिखा सकता है।",
     "no": "अभी नहीं",
     "yes": "हाँ, शेयर करें"
+  },
+  "usual": {
+    "late": "आमतौर पर {{n}} मिनट देर से",
+    "early": "आमतौर पर {{n}} मिनट पहले"
   }
 }

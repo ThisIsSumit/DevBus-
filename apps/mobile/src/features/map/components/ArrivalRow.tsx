@@ -5,6 +5,7 @@ import { EtaText, ListRow } from '@/components/ui';
 import { canBoard } from '@/features/sharing/board';
 import { isLowConfidence, type Arrival } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
+import { usualNote } from '@/features/tracking/usual';
 import { formatClock, indiaDate, minutesUntil } from '@/lib/time';
 
 import { useHeadingText } from '../hooks/useHeadingText';
@@ -26,13 +27,21 @@ export function ArrivalRow({ arrival, now, onPressBus, onPressScheduled }: Arriv
 
   if (!bus) {
     const today = indiaDate(time) === indiaDate(now);
+    // The big time is when it usually comes; the timetable's own time goes with the note.
+    const usual = usualNote(t, arrival.usualDelayS);
+    const subtitle = usual
+      ? t(today ? 'home.usual' : 'home.usualTomorrow', {
+          clock: formatClock(arrival.timetableTime ?? time),
+          usual,
+        })
+      : t(today ? 'home.scheduled' : 'home.tomorrow');
     return (
       <ListRow
         variant="muted"
         icon="clock"
         tone="surface"
         title={title}
-        subtitle={t(today ? 'home.scheduled' : 'home.tomorrow')}
+        subtitle={subtitle}
         right={<EtaText variant="scheduled" clock={clock} />}
         // Nobody shares it yet: whoever is on it can be the first.
         onPress={canBoard(arrival, now) ? () => onPressScheduled(arrival) : undefined}

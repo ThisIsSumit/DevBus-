@@ -38,10 +38,12 @@ const place = (minute: number, change: Partial<Update> = {}): Update => ({
       distanceAlong: 100,
       speed: 9,
       sharers: 1,
+      trusted: 1,
       confidence: 0.4,
       updatedAt: `2026-01-17T04:0${minute}:00Z`,
     },
     etas: { s2: `2026-01-17T05:0${minute}:00Z` },
+    delayS: null,
   },
   ...change,
 });

@@ -53,7 +53,9 @@
     "lowConfidence": "low confidence",
     "scheduled": "Scheduled · nobody sharing yet",
     "tomorrow": "Scheduled · tomorrow",
-    "noMapKey": "The map needs a Google Maps key. See GOOGLE_MAPS_API_KEY in apps/mobile/.env.example."
+    "noMapKey": "The map needs a Google Maps key. See GOOGLE_MAPS_API_KEY in apps/mobile/.env.example.",
+    "usual": "Scheduled {{clock}} · {{usual}}",
+    "usualTomorrow": "Scheduled tomorrow {{clock}} · {{usual}}"
   },
   "badge": {
     "live": "{{n}} live",
@@ -114,7 +116,6 @@
     "sharing": "{{n}} riders sharing",
     "confidence": {
       "high": "High confidence",
-      "medium": "Medium confidence",
       "low": "Low confidence"
     },
     "fullness": {
@@ -382,5 +383,9 @@
     "detail": "{{bus}}, {{clock}}. Nobody shares it yet. Your phone can show it to everyone waiting, until its last stop.",
     "no": "Not now",
     "yes": "Yes, share it"
+  },
+  "usual": {
+    "late": "usually {{n}} min late",
+    "early": "usually {{n}} min early"
   }
 }

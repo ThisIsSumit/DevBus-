@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { busEta, locationBatch, locationPoint, MAX_POINTS_PER_BATCH, phone, room } from './index';
+import {
+  busEta,
+  confidenceOf,
+  dateOf,
+  dayOf,
+  hourOfWeek,
+  locationBatch,
+  locationPoint,
+  MAX_POINTS_PER_BATCH,
+  phone,
+  room,
+  timetableAt,
+  usualDelayS,
+} from './index';
 
 const now = '2026-01-15T09:30:00.000Z';
 const point = {
@@ -26,8 +39,37 @@ describe('location points', () => {
   });
 });
 
-it('accepts arrival times by stop', () => {
-  expect(busEta.safeParse({ tripId: 't1', etas: { s1: now } }).success).toBe(true);
+it('accepts arrival times by stop, with the delay', () => {
+  expect(busEta.safeParse({ tripId: 't1', etas: { s1: now }, delayS: -30 }).success).toBe(true);
+  expect(busEta.safeParse({ tripId: 't1', etas: { s1: now }, delayS: null }).success).toBe(true);
+  expect(busEta.safeParse({ tripId: 't1', etas: { s1: now } }).success).toBe(false);
+});
+
+it('has high confidence from two trusted riders', () => {
+  expect([0, 1, 2, 3].map((trusted) => confidenceOf({ trusted }))).toEqual([
+    'low',
+    'low',
+    'high',
+    'high',
+  ]);
+});
+
+it('reads the timetable in India time, whatever the zone of the machine', () => {
+  // Saturday 17 January 2026.
+  const day = dayOf('2026-01-17');
+  expect(new Date(day).toISOString()).toBe('2026-01-16T18:30:00.000Z');
+  expect(new Date(timetableAt(day, '08:30:00', 35_000)).toISOString()).toBe(
+    '2026-01-17T04:00:00.000Z',
+  );
+  expect(dateOf(Date.parse('2026-01-17T18:40:00Z'))).toBe('2026-01-18');
+  // Monday 00:00 is 0; Saturday 09:30 is 5 days and 9 hours on.
+  expect(hourOfWeek(Date.parse('2026-01-11T18:30:00Z'))).toBe(0);
+  expect(hourOfWeek(Date.parse('2026-01-17T04:00:00Z'))).toBe(5 * 24 + 9);
+});
+
+it('believes a usual delay from 3 runs', () => {
+  expect(usualDelayS({ typicalDelayS: 300, delaySamples: 2 })).toBeNull();
+  expect(usualDelayS({ typicalDelayS: 300, delaySamples: 3 })).toBe(300);
 });
 
 it('accepts only route and stop rooms', () => {

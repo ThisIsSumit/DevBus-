@@ -1,6 +1,7 @@
 import { POINTS_STREAM } from '@devbus/shared';
 import type { Redis } from 'ioredis';
 
+import { createHistory } from '../eta/history';
 import type { Worker } from '../worker';
 
 import { endSilentTrips, GROUP, processEntries, type Context, type Entry } from './process';
@@ -27,7 +28,8 @@ export const locationWorker: Worker = {
     reader.on('error', (error) => context.log.error(error, 'Redis'));
     const stopping = new AbortController();
     const publisher = createPublisher(context.redis, context.log);
-    const done = run({ ...context, publisher }, reader, stopping.signal);
+    const history = createHistory(context.db);
+    const done = run({ ...context, publisher, history }, reader, stopping.signal);
     return async () => {
       stopping.abort();
       reader.disconnect();

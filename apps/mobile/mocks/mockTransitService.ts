@@ -1,3 +1,5 @@
+import { dateOf } from '@devbus/shared';
+
 import type { TransitService } from '../src/features/tracking/api/transitService';
 import { DAY_MS, startOfDay, weekday } from '../src/lib/time';
 
@@ -26,11 +28,15 @@ export const mockTransitService: TransitService = {
         // Yesterday's late buses can still arrive after midnight.
         return [today - DAY_MS, today, today + DAY_MS]
           .filter((day) => daysOfWeek.includes(weekday(day)))
-          .map((day) => day + offset)
-          .filter((time) => time >= now && time < now + DAY_MS)
-          .map((time) => ({ scheduledTripId: id, routeId, direction, time }));
+          .map((day) => ({ day, time: day + offset }))
+          .filter(({ time }) => time >= now && time < now + DAY_MS)
+          .map(({ day, time }) => ({ id, routeId, direction, serviceDate: dateOf(day), time }));
       })
       .sort((a, b) => a.time - b.time)
-      .map((arrival) => ({ ...arrival, time: new Date(arrival.time).toISOString() }));
+      .map(({ id, time, ...arrival }) => {
+        const clock = new Date(time).toISOString();
+        // The mock timetable is never late.
+        return { ...arrival, scheduledTripId: id, time: clock, timetableTime: clock, delayS: null };
+      });
   },
 };

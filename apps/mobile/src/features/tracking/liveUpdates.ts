@@ -21,17 +21,17 @@ export function keepNewer(answer: LiveBus[], shown: LiveBus[] = []) {
   return answer.map((bus) => {
     const before = shown.find(({ position }) => position.tripId === bus.position.tripId);
     if (!before || !isNewer(before.position, bus.position)) return bus;
-    const { position, etas, passedAt } = before;
-    return { ...bus, position, etas, passedAt };
+    const { position, etas, delayS, passedAt } = before;
+    return { ...bus, position, etas, delayS, passedAt };
   });
 }
 
-export function applyEta(buses: LiveBus[], { tripId, etas }: BusEta) {
+export function applyEta(buses: LiveBus[], { tripId, etas, delayS }: BusEta) {
   return buses.map((bus) => {
     if (bus.position.tripId !== tripId) return bus;
     // A stop that is no longer ahead was just passed, at about its last predicted time.
     const passed = Object.entries(bus.etas).filter(([stopId]) => !(stopId in etas));
-    return { ...bus, etas, passedAt: { ...bus.passedAt, ...Object.fromEntries(passed) } };
+    return { ...bus, etas, delayS, passedAt: { ...bus.passedAt, ...Object.fromEntries(passed) } };
   });
 }
 

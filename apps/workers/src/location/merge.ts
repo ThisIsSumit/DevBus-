@@ -1,3 +1,5 @@
+import { TRUSTED } from '@devbus/shared';
+
 import type { Rider, Sign } from './riders';
 
 /** Only places from this long before the newest one decide where the bus is. */
@@ -22,6 +24,8 @@ export type Bus = {
   speed: number;
   /** Riders sharing it now. */
   sharers: number;
+  /** Those of them with a trust score of at least TRUSTED. */
+  trusted: number;
   /** 0 to 1 */
   confidence: number;
 };
@@ -59,7 +63,8 @@ export function merge(
   // A bigger step back means that the place before was wrong: see follow().
   const back = before ? (before.along - middle) * sign : 0;
   const along = before && back > 0 && back <= BACKWARDS_M ? before.along : middle;
-  return { at, along, speed, sharers: Math.max(onBus.length, 1), confidence: 1 - doubt };
+  const trusted = onBus.filter(({ trust }) => trust >= TRUSTED).length;
+  return { at, along, speed, sharers: Math.max(onBus.length, 1), trusted, confidence: 1 - doubt };
 }
 
 /**

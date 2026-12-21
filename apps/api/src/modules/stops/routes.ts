@@ -9,6 +9,6 @@ export const stopRoutes: FastifyPluginAsync = async (app) => {
     findNearby(app.db, parse(nearbyQuery, request.query)),
   );
   app.get('/stops/:id/arrivals', async (request) =>
-    getArrivals(app.db, parse(idParams, request.params).id),
+    getArrivals(app.db, app.redis, parse(idParams, request.params).id, Date.now()),
   );
 };

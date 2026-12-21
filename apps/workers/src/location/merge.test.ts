@@ -1,4 +1,3 @@
-import { LOW_CONFIDENCE } from '@devbus/shared';
 import { describe, expect, it } from 'vitest';
 
 import { median, merge } from './merge';
@@ -83,12 +82,18 @@ describe('merge', () => {
     expect(merge([rider(39_960), late], road)?.along).toBe(40_000);
   });
 
-  it('is sure of two riders or a conductor, but not of one rider', () => {
+  it('counts the trusted riders on the bus', () => {
+    const trusted = (...riders: Rider[]) => merge(riders, road)?.trusted;
+    expect(trusted(rider(5000))).toBe(1);
+    expect(trusted(rider(5000), rider(5010))).toBe(2);
+    expect(trusted(rider(5000), rider(5010, { trust: 0.3 }))).toBe(1);
+    // A phone in another place is not on this bus.
+    expect(trusted(rider(5000), rider(9000))).toBe(1);
+  });
+
+  it('is surer of the place with more riders where the bus is', () => {
     const confidence = (...riders: Rider[]) => merge(riders, road)?.confidence ?? 0;
-    expect(confidence(rider(5000))).toBeLessThan(LOW_CONFIDENCE);
-    expect(confidence(rider(5000), rider(5010))).toBeGreaterThan(LOW_CONFIDENCE);
-    expect(confidence(rider(5000, { trust: 0.8 }))).toBeGreaterThan(LOW_CONFIDENCE);
-    // Two phones in different places are no better than one.
-    expect(confidence(rider(5000), rider(9000))).toBeLessThan(LOW_CONFIDENCE);
+    expect(confidence(rider(5000), rider(5010))).toBeGreaterThan(confidence(rider(5000)));
+    expect(confidence(rider(5000), rider(9000))).toBe(confidence(rider(5000)));
   });
 });

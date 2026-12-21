@@ -1,6 +1,7 @@
 import { schema } from '@devbus/db';
 import {
   busKey,
+  confidenceOf,
   etaKey,
   liveKey,
   passedKey,
@@ -11,7 +12,10 @@ import {
 } from '@devbus/shared';
 import type { ChainableCommander, Redis } from 'ioredis';
 
-import { passedBetween, predict } from '../eta/predict';
+import type { HistoryLoader } from '../eta/history';
+import { forecast, type Pass } from '../eta/live';
+import { remember, type Place } from '../eta/predict';
+import { record, SAMPLE_EVERY_MS, type Sample } from '../eta/record';
 import type { Context as WorkerContext } from '../worker';
 
 import { matchPoints, placeOnRoad, stopsOf, type Matched, type Received, type Trip } from './match';
@@ -22,7 +26,7 @@ import { arrive, endSilent, findSilent, goLive, SILENT_MS } from './trips';
 
 export const GROUP = 'location';
 
-export type Context = WorkerContext & { publisher: Publisher };
+export type Context = WorkerContext & { publisher: Publisher; history: HistoryLoader };
 
 /** What Redis returns: the id, which starts with the time it was added, and names with values. */
 export type Entry = [id: string, fields: string[] | null];
@@ -37,6 +41,23 @@ type TripState = {
   bus?: Pick<Bus, 'at' | 'along'>;
   /** Has been far enough from the last stop for the trip to end there. */
   armed?: boolean;
+  /** The places of the bus in the last 5 minutes, for its speed. */
+  track?: Place[];
+  /** When its ETAs were last kept for scoring. */
+  sampledAt?: number;
+  late?: boolean;
+};
+
+/** What a new place of the bus tells. */
+type Outlook = {
+  /** Stop id and predicted time, in the order the bus gets there. */
+  times: [stopId: string, time: number][];
+  delayS: number | null;
+  late: boolean;
+  /** It was not late before, or was. */
+  turned: boolean;
+  passes: Pass[];
+  sample?: Sample;
 };
 
 /** The app stops sharing this close to a stop, so no later point comes. */
@@ -48,7 +69,7 @@ const ARMED_BEYOND_M = 300;
  * acknowledgement, so a batch that fails halfway can simply be done again. Phones hear of it last.
  */
 export async function processEntries(
-  { db, redis, log, publisher }: Context,
+  { db, redis, log, publisher, history }: Context,
   entries: Entry[],
   now: number,
 ) {
@@ -91,6 +112,38 @@ export async function processEntries(
     updates.map(({ trip }) => trip),
   );
 
+  const learned = await history.load(
+    [...new Set(updates.flatMap(({ trip, live }) => (live ? [trip.routeId] : [])))],
+    now,
+  );
+  const outlooks = new Map<string, Outlook>();
+  for (const { trip, state, before, live, arrived } of updates) {
+    if (!live) continue;
+    state.track = remember(state.track, { at: live.at, along: live.along });
+    const wasLate = state.late ?? false;
+    const { times, delayS, late, passes } = forecast({
+      trip,
+      stops: stops.get(trip.routeId) ?? [],
+      bus: live,
+      before,
+      track: state.track,
+      history: learned(trip.routeId),
+      wasLate,
+      arrived,
+    });
+    state.late = late;
+    const due = times.length > 0 && !(live.at - (state.sampledAt ?? -Infinity) < SAMPLE_EVERY_MS);
+    if (due) state.sampledAt = live.at;
+    outlooks.set(trip.id, {
+      times,
+      delayS,
+      late,
+      turned: late !== wasLate,
+      passes,
+      sample: due ? { madeAt: live.at, confidence: confidenceOf(live), times } : undefined,
+    });
+  }
+
   await db.transaction(async (tx) => {
     if (keep.length > 0) {
       await tx.insert(schema.locationPoints).values(keep.map(toRow)).onConflictDoNothing();
@@ -99,6 +152,13 @@ export async function processEntries(
       if (live && trip.status !== 'live') await goLive(tx, trip.id, firstAt);
       if (live && arrived) await arrive(tx, trip.id, live.at);
     }
+    await record(
+      tx,
+      updates.flatMap(({ trip }) => {
+        const outlook = outlooks.get(trip.id);
+        return outlook ? [{ trip, passes: outlook.passes, sample: outlook.sample }] : [];
+      }),
+    );
   });
 
   const change = redis.multi();
@@ -106,8 +166,9 @@ export async function processEntries(
     if (trip.over || arrived) forget(change, trip.id, trip.routeId);
     else change.set(ridersKey(trip.id), JSON.stringify(state), 'EX', KEPT_S);
   }
-  const news = moving.map(({ trip, before, bus }, index) => {
+  const news = moving.map(({ trip, bus }, index) => {
     const { lat, lng, heading } = places[index]!;
+    const { times, delayS, late, turned, passes } = outlooks.get(trip.id)!;
     const state: BusState = {
       route_id: trip.routeId,
       direction: trip.direction,
@@ -117,20 +178,29 @@ export async function processEntries(
       speed: Number(bus.speed.toFixed(2)),
       heading: heading === null ? null : Math.round(heading),
       sharers: bus.sharers,
+      trusted: bus.trusted,
       confidence: Number(bus.confidence.toFixed(3)),
       updated_at: new Date(bus.at).toISOString(),
+      status: late ? 'delayed' : 'live',
+      delay_s: delayS,
     };
-    const ahead = stops.get(trip.routeId) ?? [];
-    const etas = predict(ahead, bus, signOf(trip));
-    const passed = before ? passedBetween(ahead, before, bus, signOf(trip)) : {};
+    const iso = (time: number) => new Date(time).toISOString();
+    const etas = Object.fromEntries(times.map(([stopId, time]) => [stopId, iso(time)]));
+    const passed = Object.fromEntries(
+      passes.map(({ stopId, passedAt }) => [stopId, iso(passedAt)]),
+    );
 
-    change.hset(busKey(trip.id), { ...state, heading: state.heading ?? '' });
+    change.hset(busKey(trip.id), {
+      ...state,
+      heading: state.heading ?? '',
+      delay_s: state.delay_s ?? '',
+    });
     change.del(etaKey(trip.id));
     if (Object.keys(etas).length > 0) change.hset(etaKey(trip.id), etas);
     if (Object.keys(passed).length > 0) change.hset(passedKey(trip.id), passed);
     for (const key of [busKey, etaKey, passedKey]) change.expire(key(trip.id), KEPT_S);
     change.geoadd(liveKey(trip.routeId), lng, lat, trip.id);
-    return { trip, now: { position: toPosition(trip.id, state), etas } };
+    return { trip, turned, late, now: { position: toPosition(trip.id, state), etas, delayS } };
   });
   if (entries.length > 0) {
     const done = entries.map(([id]) => id);
@@ -144,12 +214,10 @@ export async function processEntries(
     routeId: trip.routeId,
     stopIds: (stops.get(trip.routeId) ?? []).map(({ stopId }) => stopId),
   });
-  for (const { trip, now: latest } of news) {
-    publisher.update({
-      ...about(trip),
-      status: onMap.has(trip.id) ? undefined : 'live',
-      now: latest,
-    });
+  for (const { trip, turned, late, now: latest } of news) {
+    // A bus that is new on the map is announced as live; the list it is then fetched with says late.
+    const status = !onMap.has(trip.id) ? 'live' : turned ? (late ? 'delayed' : 'live') : undefined;
+    publisher.update({ ...about(trip), status, now: latest });
   }
   for (const { trip, arrived } of updates) {
     if ((trip.over || arrived) && onMap.has(trip.id)) {

@@ -33,10 +33,13 @@ const bus = (
     distanceAlong: una.lengthM * part,
     speed: 10,
     sharers: 2,
+    // Low confidence in these tests means one trusted rider.
+    trusted: confidence < 0.5 ? 1 : 2,
     confidence,
     updatedAt: at(0),
   },
   etas,
+  delayS: 0,
   passedAt: {},
 });
 
@@ -44,7 +47,10 @@ const departure = (minutes: number): ScheduledArrival => ({
   scheduledTripId: `out-${minutes}`,
   routeId: UNA_ROUTE_ID,
   direction: 'outbound',
+  serviceDate: '2026-01-17',
   time: at(minutes),
+  timetableTime: at(minutes),
+  delayS: null,
 });
 
 const summary = (buses: LiveBus[], scheduled = [departure(15), departure(60)]) =>
@@ -73,6 +79,17 @@ describe('summarize', () => {
     expect(summary([bus('out', 'outbound', 0.6, {})])).toMatchObject({ live: 1, next });
     expect(summary([])).toMatchObject({ live: 0, bus: undefined, next });
     expect(summary([], []).next).toBeUndefined();
+  });
+
+  it('keeps the time of the timetable beside the usual one', () => {
+    const late = { ...departure(15), time: at(21), delayS: 360 };
+    expect(summary([], [late]).next).toEqual({
+      kind: 'scheduled',
+      time: now + 21 * 60_000,
+      timetableTime: now + 15 * 60_000,
+      usualDelayS: 360,
+      atStart: true,
+    });
   });
 });
 

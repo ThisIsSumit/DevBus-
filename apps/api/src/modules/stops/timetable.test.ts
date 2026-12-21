@@ -12,6 +12,8 @@ const departure = (change: Partial<Departure>): Departure => ({
   daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
   distanceAlongM: 0,
   startsAtM: 0,
+  typicalDelayS: null,
+  delaySamples: 0,
   ...change,
 });
 const times = (changes: Partial<Departure>[], at = now) =>
@@ -41,4 +43,22 @@ it('still has last night’s bus after midnight', () => {
   const night = Date.parse('2026-01-17T18:40:00Z');
   const late = { departTime: '23:30:00', daysOfWeek: [6], distanceAlongM: 35_000 };
   expect(times([late], night)).toEqual(['2026-01-17T19:00:00.000Z']);
+});
+
+it('adds the usual delay, once enough runs have shown it', () => {
+  const [late] = nextArrivals([departure({ typicalDelayS: 360, delaySamples: 3 })], now);
+  expect(late).toMatchObject({
+    serviceDate: '2026-01-17',
+    time: '2026-01-17T04:36:00.000Z',
+    timetableTime: '2026-01-17T04:30:00.000Z',
+    delayS: 360,
+  });
+  const [unsure] = nextArrivals([departure({ typicalDelayS: 360, delaySamples: 2 })], now);
+  expect(unsure).toMatchObject({ time: '2026-01-17T04:30:00.000Z', delayS: null });
+});
+
+it('belongs to the day the bus set off', () => {
+  const night = Date.parse('2026-01-17T18:40:00Z');
+  const late = departure({ departTime: '23:30:00', daysOfWeek: [6], distanceAlongM: 35_000 });
+  expect(nextArrivals([late], night)[0]?.serviceDate).toBe('2026-01-17');
 });

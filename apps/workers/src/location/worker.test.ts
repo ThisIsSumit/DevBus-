@@ -6,7 +6,8 @@ import { createDb, migrateDb, schema } from '@devbus/db';
 import {
   busKey,
   busState,
-  LOW_CONFIDENCE,
+  DAY_MS,
+  dateOf,
   etaKey,
   liveKey,
   passedKey,
@@ -14,7 +15,7 @@ import {
   type Direction,
   type StreamPoint,
 } from '@devbus/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { pino } from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +23,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { roadFile, timetableFile } from '../../../api/seed/files';
 import { seedRoute, stableId } from '../../../api/seed/seedRoute';
 import { cleanPoints } from '../cleanup';
+import { learnIfDue } from '../eta';
+import { createHistory } from '../eta/history';
 
 import { locationWorker } from './index';
 import type { Sample } from './fixtures/simulate';
@@ -29,7 +32,8 @@ import { matchPoints, placeOnRoad, stopsOf } from './match';
 import { endSilentTrips, processEntries, type Context, type Entry } from './process';
 import type { Update } from './publisher';
 
-const { locationPoints, tripRiders, trips, users } = schema;
+const { etaAccuracy, etaPredictions, locationPoints, stopPasses, tripRiders, trips, users } =
+  schema;
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? '';
 const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? '';
@@ -76,6 +80,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       redis,
       log: pino({ level: 'silent' }),
       publisher: { update: (update) => void told.push(update), stop: async () => undefined },
+      history: createHistory(database.db),
     };
     await context.db.delete(trips);
     await seedRoute(context.db, road, timetable);
@@ -85,17 +90,26 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     await context.redis.flushdb();
     await context.db.delete(trips);
     await context.db.delete(locationPoints);
+    await context.db.delete(etaAccuracy);
+    await context.db.delete(schema.segmentTimes);
+    await context.db.update(schema.scheduledTrips).set({ typicalDelayS: null, delaySamples: 0 });
   });
   afterAll(async () => {
     context?.redis.disconnect();
     await close?.();
   });
 
-  async function newTrip(direction: Direction = 'outbound') {
+  async function newTrip(direction: Direction = 'outbound', departTime?: string) {
+    const { scheduledTrips } = schema;
     const [departure] = await context.db
-      .select({ id: schema.scheduledTrips.id })
-      .from(schema.scheduledTrips)
-      .where(eq(schema.scheduledTrips.direction, direction))
+      .select({ id: scheduledTrips.id })
+      .from(scheduledTrips)
+      .where(
+        and(
+          eq(scheduledTrips.direction, direction),
+          departTime ? eq(scheduledTrips.departTime, departTime) : undefined,
+        ),
+      )
       .limit(1);
     const [trip] = await context.db
       .insert(trips)
@@ -285,7 +299,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     expect(await tripOf(tripId)).toMatchObject({ status: 'live', startedAt: new Date(START) });
     const alone = await busOf(tripId);
     expect(alone).toMatchObject({ route_id: routeId, direction: 'outbound', sharers: 1 });
-    expect(alone?.confidence).toBeLessThan(LOW_CONFIDENCE);
+    expect(alone?.trusted).toBe(1);
     expect(await onMap()).toEqual([tripId]);
     expect(told).toMatchObject([
       { tripId, routeId, status: 'live', now: { position: { distanceAlong: 1000, sharers: 1 } } },
@@ -294,7 +308,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     await send(await onRoad(tripId, b, 5, 1050));
     const both = await busOf(tripId);
     expect(both?.sharers).toBe(2);
-    expect(both?.confidence).toBeGreaterThan(LOW_CONFIDENCE);
+    expect(both?.trusted).toBe(2);
   });
 
   it('does not make a trip live for someone at home', async () => {
@@ -360,6 +374,93 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     const passed = await timesIn(passedKey);
     expect(Object.keys(passed)).toEqual([second!.stopId]);
     expect((Date.parse(passed[second!.stopId]!) - START) / SECOND).toBeCloseTo(20, 0);
+  });
+
+  it('keeps an ETA a minute, and scores them all when the bus goes by', async () => {
+    const tripId = await newTrip();
+    const userId = await newRider(tripId);
+    const stops = (await stopsOf(context.db, [routeId])).get(routeId)!;
+    const [, second] = stops.sort((a, b) => a.along - b.along);
+    const kept = () => context.db.select().from(etaPredictions);
+
+    await send(await onRoad(tripId, userId, 0, second!.along - 1200));
+    await send(await onRoad(tripId, userId, 30, second!.along - 900));
+    await send(await onRoad(tripId, userId, 70, second!.along - 300));
+    const forSecond = (await kept()).filter(({ stopId }) => stopId === second!.stopId);
+    expect(forSecond.map(({ madeAt }) => (madeAt.getTime() - START) / SECOND)).toEqual([0, 70]);
+    expect(forSecond.every(({ confidence }) => confidence === 'low')).toBe(true);
+
+    await send(await onRoad(tripId, userId, 100, second!.along + 300));
+    const scored = await context.db
+      .select()
+      .from(etaAccuracy)
+      .where(eq(etaAccuracy.stopId, second!.stopId));
+    expect(scored.map(({ confidence }) => confidence).sort()).toEqual(['low', 'low', 'scheduled']);
+    const live = scored.filter(({ confidence }) => confidence === 'low');
+    expect(live.map(({ horizonS }) => horizonS).sort((a, b) => a - b)).toEqual([15, 85]);
+    expect(scored.every(({ routeId: route }) => route === routeId)).toBe(true);
+    // Scored once: what is kept is for the stops still ahead.
+    expect((await kept()).some(({ stopId }) => stopId === second!.stopId)).toBe(false);
+    expect(await context.db.select().from(stopPasses)).toMatchObject([
+      { tripId, stopId: second!.stopId },
+    ]);
+  });
+
+  it('says how late a live bus is, and calls it late from 5 minutes', async () => {
+    const tripId = await newTrip('outbound', '08:30:00');
+    const userId = await newRider(tripId);
+    // 09:30 in India, still near the start of a bus that should have left at 08:30.
+    await send(await onRoad(tripId, userId, 0, 1000));
+    const bus = await busOf(tripId);
+    expect(bus?.status).toBe('delayed');
+    expect(bus?.delay_s).toBeGreaterThan(50 * 60);
+    expect(told.at(-1)?.now?.delayS).toBe(bus?.delay_s);
+  });
+
+  it('learns at night how long each stretch takes and how late each departure is', async () => {
+    const stops = (await stopsOf(context.db, [routeId])).get(routeId)!;
+    const [first, second] = stops.sort((a, b) => a.along - b.along);
+    const [departure] = await context.db
+      .select()
+      .from(schema.scheduledTrips)
+      .where(eq(schema.scheduledTrips.direction, 'outbound'))
+      .limit(1);
+    // Three Saturdays at 10:00 in India: 5 minutes from one stop to the next, 2 minutes late.
+    for (const week of [0, 1, 2]) {
+      const passedAt = START + 30 * MINUTE + week * 7 * DAY_MS;
+      const [run] = await context.db
+        .insert(trips)
+        .values({ scheduledTripId: departure!.id, serviceDate: dateOf(passedAt) })
+        .returning({ id: trips.id });
+      await context.db.insert(stopPasses).values(
+        [first!, second!].map(({ stopId }, n) => ({
+          tripId: run!.id,
+          stopId,
+          scheduledTripId: departure!.id,
+          routeId,
+          passedAt: new Date(passedAt + n * 5 * MINUTE),
+          timetableAt: new Date(passedAt + n * 5 * MINUTE - 2 * MINUTE),
+        })),
+      );
+    }
+    const now = START + 15 * DAY_MS;
+
+    expect(await learnIfDue(context, now)).toBe(true);
+    expect(await learnIfDue(context, now + MINUTE)).toBe(false);
+    expect(await context.db.select().from(schema.segmentTimes)).toMatchObject([
+      { fromStop: first!.stopId, toStop: second!.stopId, hourOfWeek: 5 * 24 + 10, p50S: 300 },
+    ]);
+    const [usual] = await context.db
+      .select()
+      .from(schema.scheduledTrips)
+      .where(eq(schema.scheduledTrips.id, departure!.id));
+    expect(usual).toMatchObject({ typicalDelayS: 120, delaySamples: 3 });
+
+    const history = (await createHistory(context.db).load([routeId], now))(routeId);
+    expect(history(first!.stopId, second!.stopId, START + 30 * MINUTE)).toBe(300);
+    // Another hour has seen no bus: then every hour together.
+    expect(history(first!.stopId, second!.stopId, START + 3 * DAY_MS)).toBe(300);
+    expect(history(second!.stopId, first!.stopId, START)).toBeUndefined();
   });
 
   it('tells phones of a new bus, though its first batch failed halfway', async () => {

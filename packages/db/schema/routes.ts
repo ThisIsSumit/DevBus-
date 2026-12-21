@@ -76,6 +76,10 @@ export const scheduledTrips = pgTable(
     /** 1 is Monday, 7 is Sunday. */
     daysOfWeek: smallint('days_of_week').array().notNull(),
     operatorNote: text('operator_note'),
+    /** The median delay of this departure over the last 4 weeks. Worked out each night. */
+    typicalDelayS: integer('typical_delay_s'),
+    /** The runs that median comes from. */
+    delaySamples: integer('delay_samples').notNull().default(0),
   },
   (table) => [index('scheduled_trips_route_idx').on(table.routeId)],
 );

@@ -3,17 +3,20 @@ import { fileURLToPath } from 'node:url';
 import { migrateDb, schema } from '@devbus/db';
 import {
   busKey,
+  dateOf,
   etaKey,
   joinedTrip,
-  liveBus,
   liveKey,
   nearbyStop,
   passedKey,
   POINTS_STREAM,
   route as routeSchema,
+  routeLive,
   session,
+  startOfDay,
   stopArrivals,
   streamPoint,
+  timetableAt,
   type UserRole,
 } from '@devbus/shared';
 import { eq, sql } from 'drizzle-orm';
@@ -406,18 +409,14 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       expect((await get(`/routes/${routeId}`)).json()).toEqual(route);
     });
 
-    it('gives the live buses of a route, without one that has just left the map', async () => {
+    /** A live bus on today's 08:30 departure, as the location worker writes it. */
+    async function liveBusToday(etas: Record<string, string>) {
       const { trips } = schema;
-      const live = `/routes/${routeId}/live`;
-      expect((await get(live)).json()).toEqual([]);
-
-      const scheduledTripId = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
       const [trip] = await app.db
         .insert(trips)
-        .values({ scheduledTripId, serviceDate: '2026-01-17', status: 'live' })
+        .values({ scheduledTripId: early, serviceDate: dateOf(Date.now()), status: 'live' })
         .returning({ id: trips.id });
       const tripId = trip!.id;
-      // As the location worker writes them.
       await app.redis.hset(busKey(tripId), {
         route_id: routeId,
         direction: 'outbound',
@@ -427,21 +426,42 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
         speed: 9.5,
         heading: '',
         sharers: 2,
+        trusted: 2,
         confidence: 0.7,
         updated_at: '2026-01-17T03:10:00.000Z',
+        status: 'delayed',
+        delay_s: 420,
       });
-      await app.redis.hset(etaKey(tripId), { [end!]: '2026-01-17T03:23:00.000Z' });
+      await app.redis.hset(etaKey(tripId), etas);
       await app.redis.hset(passedKey(tripId), { [middle!]: '2026-01-17T03:08:00.000Z' });
       await app.redis.geoadd(liveKey(routeId), 76.5, 31.53, tripId);
-      await app.redis.geoadd(liveKey(routeId), 76.5, 31.54, crypto.randomUUID());
+      return tripId;
+    }
+    const early = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
+    const later = stableId(`departure TSA-TSB outbound 10:00 ${everyDay.join()}`);
+    const today = (trip: { scheduledTripId: string; serviceDate: string }) =>
+      trip.scheduledTripId === early && trip.serviceDate === dateOf(Date.now());
 
-      const buses = z.array(liveBus.strict()).parse((await get(live)).json());
-      expect(buses).toEqual([
+    it('gives a route its live buses and the runs nobody shares, in the order they leave', async () => {
+      const live = `/routes/${routeId}/live`;
+      const before = routeLive.parse((await get(live)).json()).trips;
+      expect(before.length).toBeGreaterThan(0);
+      expect(before.every(({ source }) => source === 'scheduled')).toBe(true);
+      const leaves = before.map((trip) => (trip.source === 'scheduled' ? trip.departsAt : ''));
+      expect(leaves).toEqual([...leaves].sort());
+
+      const tripId = await liveBusToday({ [end!]: '2026-01-17T03:23:00.000Z' });
+      // A bus that has just left the map.
+      await app.redis.geoadd(liveKey(routeId), 76.5, 31.54, crypto.randomUUID());
+      const { trips } = (await get(live)).json() as { trips: { source: string }[] };
+      expect(trips.filter(({ source }) => source === 'live')).toEqual([
         {
+          source: 'live',
+          confidence: 'high',
           routeId,
-          scheduledTripId,
+          scheduledTripId: early,
           direction: 'outbound',
-          status: 'live',
+          status: 'delayed',
           fullness: null,
           position: {
             tripId,
@@ -451,14 +471,19 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
             distanceAlong: 3327,
             speed: 9.5,
             sharers: 2,
+            trusted: 2,
             confidence: 0.7,
             updatedAt: '2026-01-17T03:10:00.000Z',
           },
           etas: { [end!]: '2026-01-17T03:23:00.000Z' },
+          delayS: 420,
           passedAt: { [middle!]: '2026-01-17T03:08:00.000Z' },
         },
       ]);
-      await app.db.delete(trips);
+      // Its run of the timetable is the live bus now.
+      const runs = routeLive.parse({ trips }).trips;
+      expect(runs.filter((trip) => trip.source === 'scheduled' && today(trip))).toEqual([]);
+      await app.db.delete(schema.trips);
 
       expect((await get(`/routes/${crypto.randomUUID()}/live`)).statusCode).toBe(404);
     });
@@ -472,7 +497,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
         expect.objectContaining({ id: routeId }),
       );
       expect((await get(`/routes/${routeId}`)).statusCode).toBe(404);
-      expect((await get(`/stops/${start}/arrivals`)).json()).toEqual({ scheduled: [] });
+      expect((await get(`/stops/${start}/arrivals`)).json()).toEqual({ arrivals: [] });
       await switchTo(true);
     });
 
@@ -489,17 +514,67 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
 
     it('gives a stop its buses from both directions', async () => {
       const response = await get(`/stops/${start}/arrivals`);
-      const { scheduled } = stopArrivals.strict().parse(response.json());
-      expect(scheduled.map(({ direction }) => direction).sort()).toEqual([
+      const { arrivals } = stopArrivals.strict().parse(response.json());
+      expect(arrivals.map(({ direction }) => direction).sort()).toEqual([
         'inbound',
         'outbound',
         'outbound',
       ]);
-      const there = scheduled.filter(({ direction }) => direction === 'outbound');
+      expect(arrivals.every(({ confidence }) => confidence === 'scheduled')).toBe(true);
+      const there = arrivals.filter(({ direction }) => direction === 'outbound');
       // 08:30 and 10:00 in India.
       expect(there.map(({ time }) => time.slice(11, 16)).sort()).toEqual(['03:00', '04:30']);
       expect((await get(`/stops/${crypto.randomUUID()}/arrivals`)).statusCode).toBe(404);
       expect((await get('/stops/here/arrivals')).statusCode).toBe(400);
+    });
+
+    it('adds the usual delay to a run of the timetable', async () => {
+      const { scheduledTrips } = schema;
+      const usually = (typicalDelayS: number | null, delaySamples: number) =>
+        app.db
+          .update(scheduledTrips)
+          .set({ typicalDelayS, delaySamples })
+          .where(eq(scheduledTrips.id, later));
+      await usually(360, 3);
+      const { arrivals } = stopArrivals.parse((await get(`/stops/${start}/arrivals`)).json());
+      await usually(null, 0);
+      const run = arrivals.find(({ scheduledTripId }) => scheduledTripId === later);
+      expect(run).toMatchObject({ source: 'scheduled', delayS: 360 });
+      expect(Date.parse(run!.time) - Date.parse(run!.timetableTime)).toBe(6 * 60_000);
+      expect(run?.timetableTime.slice(11, 16)).toBe('04:30');
+    });
+
+    it('puts a live bus at a stop with its predicted time, in place of its run', async () => {
+      const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+      const tripId = await liveBusToday({ [end!]: soon });
+      const at = async (stopId: string) =>
+        stopArrivals.parse((await get(`/stops/${stopId}/arrivals`)).json()).arrivals;
+
+      const coming = await at(end!);
+      const [mile] = await app.db
+        .select({ along: schema.routeStops.distanceAlongM })
+        .from(schema.routeStops)
+        .where(eq(schema.routeStops.stopId, end!));
+      const planned = timetableAt(startOfDay(Date.now()), '08:30', mile!.along);
+      expect(coming.filter(({ source }) => source === 'live')).toEqual([
+        {
+          source: 'live',
+          confidence: 'high',
+          tripId,
+          scheduledTripId: early,
+          routeId,
+          direction: 'outbound',
+          serviceDate: dateOf(Date.now()),
+          time: soon,
+          timetableTime: new Date(planned).toISOString(),
+          delayS: Math.round((Date.parse(soon) - planned) / 1000),
+        },
+      ]);
+      expect(coming.filter((arrival) => today(arrival))).toHaveLength(1);
+      expect(coming.map(({ time }) => time)).toEqual(coming.map(({ time }) => time).sort());
+      // It has gone by the middle stop, and is no longer coming there.
+      expect((await at(middle!)).filter((arrival) => today(arrival))).toEqual([]);
+      await app.db.delete(schema.trips);
     });
   });
 

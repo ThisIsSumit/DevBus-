@@ -12,8 +12,22 @@ export const room = z.string().regex(/^(route|stop):[\w-]{1,64}$/);
 
 const tripId = z.string().min(1);
 
-/** Below this a bus is drawn dashed and its ETA gets a "~". One rider alone stays below it. */
-export const LOW_CONFIDENCE = 0.5;
+/**
+ * How far an ETA can be trusted. high: two or more trusted riders share the bus. low: one rider, or
+ * riders with little trust; the bus is drawn dashed and its ETA gets a "~". scheduled: nobody shares
+ * it, so the time is the timetable's with the usual delay.
+ */
+export const ETA_CONFIDENCES = ['high', 'low', 'scheduled'] as const;
+export const etaConfidence = z.enum(ETA_CONFIDENCES);
+export type EtaConfidence = z.infer<typeof etaConfidence>;
+
+/** A rider with at least this trust score counts as trusted. Every new rider starts there. */
+export const TRUSTED = 0.5;
+/** Trusted riders a bus needs for high confidence. */
+export const TRUSTED_FOR_HIGH = 2;
+
+/** A bus is late from this many seconds behind the timetable. */
+export const LATE_S = 5 * 60;
 
 export const busPosition = z.object({
   tripId,
@@ -26,16 +40,24 @@ export const busPosition = z.object({
   speed: z.number().nonnegative(),
   /** Riders and conductors sharing this bus. */
   sharers: z.number().int().positive(),
-  /** 0 to 1. */
+  /** Those of them with a trust score of at least TRUSTED. */
+  trusted: z.number().int().nonnegative(),
+  /** 0 to 1: how sure the merge is of the place. */
   confidence: z.number().min(0).max(1),
   updatedAt: z.iso.datetime(),
 });
 export type BusPosition = z.infer<typeof busPosition>;
 
+/** The confidence of a live bus's ETAs. */
+export const confidenceOf = ({ trusted }: Pick<BusPosition, 'trusted'>): 'high' | 'low' =>
+  trusted >= TRUSTED_FOR_HIGH ? 'high' : 'low';
+
 export const busEta = z.object({
   tripId,
   /** Predicted arrival time at each stop ahead, by stop id. */
   etas: z.record(z.string(), z.iso.datetime()),
+  /** Seconds behind the timetable at the next stop; below 0 when early. Null past the last stop. */
+  delayS: z.number().int().nullable(),
 });
 export type BusEta = z.infer<typeof busEta>;
 
@@ -62,10 +84,43 @@ export const liveBus = z.object({
   position: busPosition,
   /** Stops ahead, as in bus.eta. */
   etas: busEta.shape.etas,
+  delayS: busEta.shape.delayS,
   /** When it was at each stop behind it, by stop id. */
   passedAt: z.record(z.string(), z.iso.datetime()),
 });
 export type LiveBus = z.infer<typeof liveBus>;
+
+/** A departure of the timetable that nobody shares, in the answer of GET /routes/{id}/live. */
+export const scheduledRun = z.object({
+  source: z.literal('scheduled'),
+  confidence: z.literal('scheduled'),
+  scheduledTripId: z.string().min(1),
+  routeId: z.string().min(1),
+  direction,
+  /** "2026-12-21": the day the timetable runs it. */
+  serviceDate: z.iso.date(),
+  /** When it leaves its first stop: the timetable's time with the usual delay. */
+  departsAt: z.iso.datetime(),
+  /** The usual delay of this departure in seconds, over the last 4 weeks. Null until it is known. */
+  delayS: z.number().int().nullable(),
+  /** Every stop in this direction, by stop id, with the usual delay. */
+  etas: busEta.shape.etas,
+});
+export type ScheduledRun = z.infer<typeof scheduledRun>;
+
+/** Answer of GET /routes/{id}/live: live buses and the timetable's runs, in the order they leave. */
+export const routeLive = z.object({
+  trips: z.array(
+    z.discriminatedUnion('source', [
+      liveBus.extend({
+        source: z.literal('live'),
+        confidence: etaConfidence.exclude(['scheduled']),
+      }),
+      scheduledRun,
+    ]),
+  ),
+});
+export type RouteLive = z.infer<typeof routeLive>;
 
 export const tripReport = z.object({
   tripId,

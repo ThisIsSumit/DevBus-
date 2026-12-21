@@ -133,7 +133,7 @@ export class MockLiveService implements LiveService {
       // A stop stops hearing about a bus once the bus has gone past it.
       const rooms = [routeRoom(run.route.id), ...Object.keys(live.etas).map(stopRoom)];
       this.emit(rooms, 'bus.position', live.position);
-      this.emit(rooms, 'bus.eta', { tripId, etas: live.etas });
+      this.emit(rooms, 'bus.eta', { tripId, etas: live.etas, delayS: live.delayS });
     }
   }
 
@@ -174,6 +174,9 @@ async function makeRuns(transit: TransitService, start: number): Promise<Run[]> 
 }
 
 /** The bus as it is now, or undefined while it rests between two trips. */
+/** How late a mock bus that runs late is. */
+const LATE_MOCK_S = 8 * 60;
+
 function snapshot(run: Run, now: number): LiveBus | undefined {
   const { bus, route, calls, duration } = run;
   const cycle = duration + REST_MS;
@@ -199,10 +202,13 @@ function snapshot(run: Run, now: number): LiveBus | undefined {
       distanceAlong: distance,
       speed,
       sharers: bus.sharers,
+      // Every mock rider is trusted, so one rider alone gives low confidence, as in the designs.
+      trusted: bus.sharers,
       confidence: bus.confidence,
       updatedAt: new Date(now).toISOString(),
     },
     etas: Object.fromEntries(calls.filter((call) => call.arrive > elapsed).map(time)),
+    delayS: bus.status === 'delayed' ? LATE_MOCK_S : 0,
     passedAt: Object.fromEntries(calls.filter((call) => call.arrive <= elapsed).map(time)),
   };
 }

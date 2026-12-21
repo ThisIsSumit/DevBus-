@@ -1,5 +1,5 @@
 import { schema, type Db } from '@devbus/db';
-import type { Direction, StreamPoint, TripStatus } from '@devbus/shared';
+import type { Direction, StreamPoint, TripStatus, UsualDelay } from '@devbus/shared';
 import { inArray, sql } from 'drizzle-orm';
 
 import type { RouteStop } from '../eta/predict';
@@ -14,9 +14,15 @@ export type Trip = {
   routeId: string;
   direction: Direction;
   lengthM: number;
-  /** The last stop in this direction, in metres along the shape. */
+  /** The first and last stop in this direction, in metres along the shape. */
+  firstStopM: number;
   lastStopM: number;
-};
+  scheduledTripId: string;
+  /** "2026-12-21" */
+  serviceDate: string;
+  /** "08:30:00", India time, from the first stop in this direction. */
+  departTime: string;
+} & UsualDelay;
 
 export type Matched = Placed & { trip: Trip; point: StreamPoint; trust: number };
 
@@ -47,7 +53,13 @@ export async function matchPoints(db: Db, received: Received[]): Promise<Matched
       r.id as "routeId",
       s.direction,
       r.length_m as "lengthM",
+      case s.direction when 'outbound' then ends.first else ends.last end as "firstStopM",
       case s.direction when 'outbound' then ends.last else ends.first end as "lastStopM",
+      s.id as "scheduledTripId",
+      t.service_date::text as "serviceDate",
+      s.depart_time::text as "departTime",
+      s.typical_delay_s as "typicalDelayS",
+      s.delay_samples as "delaySamples",
       rider.trust_score as "trust",
       ST_Distance(r.shape::geography, place::geography) as "off",
       ST_Length(

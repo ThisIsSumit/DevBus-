@@ -1,10 +1,13 @@
 import {
+  dateOf,
   DAY_MS,
-  rideMs,
   startOfDay,
+  timetableAt,
+  usualDelayS,
   weekday,
   type Direction,
   type ScheduledArrival,
+  type UsualDelay,
 } from '@devbus/shared';
 
 /** A departure in the timetable, seen from one stop on its route. */
@@ -19,23 +22,46 @@ export type Departure = {
   distanceAlongM: number;
   /** The first stop in this direction, measured the same way. */
   startsAtM: number;
-};
+} & UsualDelay;
 
-/** When those buses should reach the stop in the next 24 hours, soonest first. */
+/**
+ * When those buses should reach the stop in the next 24 hours, with their usual delay, soonest
+ * first. Yesterday's late buses can still arrive after midnight.
+ */
 export function nextArrivals(departures: Departure[], now: number): ScheduledArrival[] {
-  const today = startOfDay(now);
   return departures
-    .flatMap(({ departTime, daysOfWeek, distanceAlongM, startsAtM, ...trip }) => {
-      const [hours = 0, minutes = 0] = departTime.split(':').map(Number);
-      const ride = rideMs(Math.abs(distanceAlongM - startsAtM));
-      const offset = (hours * 60 + minutes) * 60_000 + ride;
-      // Yesterday's late buses can still arrive after midnight.
-      return [today - DAY_MS, today, today + DAY_MS]
-        .filter((day) => daysOfWeek.includes(weekday(day)))
-        .map((day) => day + offset)
-        .filter((time) => time >= now && time < now + DAY_MS)
-        .map((time) => ({ ...trip, time }));
-    })
+    .flatMap((departure) =>
+      runsAround(departure.daysOfWeek, now).map((day) => {
+        const { scheduledTripId, routeId, direction, departTime } = departure;
+        const planned = timetableAt(
+          day,
+          departTime,
+          Math.abs(departure.distanceAlongM - departure.startsAtM),
+        );
+        const delayS = usualDelayS(departure);
+        const time = planned + (delayS ?? 0) * 1000;
+        return {
+          scheduledTripId,
+          routeId,
+          direction,
+          serviceDate: dateOf(day),
+          time,
+          timetableTime: planned,
+          delayS,
+        };
+      }),
+    )
+    .filter(({ time }) => time >= now && time < now + DAY_MS)
     .sort((a, b) => a.time - b.time)
-    .map((arrival) => ({ ...arrival, time: new Date(arrival.time).toISOString() }));
+    .map(({ time, timetableTime, ...arrival }) => ({
+      ...arrival,
+      time: new Date(time).toISOString(),
+      timetableTime: new Date(timetableTime).toISOString(),
+    }));
+}
+
+/** The service days, yesterday to tomorrow, on which a departure runs. */
+export function runsAround(daysOfWeek: number[], now: number) {
+  const today = startOfDay(now);
+  return [today - DAY_MS, today, today + DAY_MS].filter((day) => daysOfWeek.includes(weekday(day)));
 }

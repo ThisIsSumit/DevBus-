@@ -10,8 +10,17 @@ export type RouteSummary = {
   bus?: { tripId: string; place: number };
   next?:
     | { kind: 'live'; time: number; lowConfidence: boolean }
-    /** atStart: it sets off from the stop the time is for. */
-    | { kind: 'scheduled'; time: number; atStart: boolean };
+    /**
+     * atStart: it sets off from the stop the time is for. time has the usual delay in it,
+     * timetableTime not.
+     */
+    | {
+        kind: 'scheduled';
+        time: number;
+        timetableTime: number;
+        usualDelayS: number | null;
+        atStart: boolean;
+      };
 };
 
 type SummaryOptions = {
@@ -51,6 +60,8 @@ export function summarize({ route, stopId, buses, scheduled, now }: SummaryOptio
         : planned && {
             kind: 'scheduled',
             time: planned.time,
+            timetableTime: planned.timetableTime ?? planned.time,
+            usualDelayS: planned.usualDelayS ?? null,
             atStart: planned.heading.kind === 'to',
           },
   };

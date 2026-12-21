@@ -62,18 +62,46 @@ export const scheduledTrip = z.object({
 });
 export type ScheduledTrip = z.infer<typeof scheduledTrip>;
 
-/** When the timetable brings a bus to one stop. */
+/** When a bus of the timetable that nobody shares comes to one stop. */
 export const scheduledArrival = z.object({
   scheduledTripId: z.string().min(1),
   routeId: z.string().min(1),
   direction,
+  /** "2026-12-21": the day the timetable runs it. */
+  serviceDate: z.iso.date(),
+  /** Expected: the timetable's time with the usual delay. */
   time: z.iso.datetime(),
+  /** The timetable's own time. */
+  timetableTime: z.iso.datetime(),
+  /** The usual delay in seconds, over the last 4 weeks. Null until it is known. */
+  delayS: z.number().int().nullable(),
 });
 export type ScheduledArrival = z.infer<typeof scheduledArrival>;
 
-/** Answer of GET /stops/{id}/arrivals. Phase 5 adds the live buses. */
+/** One bus in the answer of GET /stops/{id}/arrivals: live, or from the timetable. */
+export const stopArrival = z.discriminatedUnion('source', [
+  scheduledArrival.extend({
+    source: z.literal('scheduled'),
+    confidence: z.literal('scheduled'),
+  }),
+  scheduledArrival.extend({
+    source: z.literal('live'),
+    confidence: z.enum(['high', 'low']),
+    tripId: z.string().min(1),
+    /** Predicted from where the bus is. */
+    time: z.iso.datetime(),
+    /** Seconds behind the timetable here; below 0 when early. */
+    delayS: z.number().int(),
+  }),
+]);
+export type StopArrival = z.infer<typeof stopArrival>;
+
+/** Answer of GET /stops/{id}/arrivals. */
 export const stopArrivals = z.object({
-  /** The next 24 hours, soonest first. */
-  scheduled: z.array(scheduledArrival),
+  /**
+   * The next 24 hours, soonest first. A run of the timetable that a live bus drives is that bus,
+   * and one that has already come by is left out.
+   */
+  arrivals: z.array(stopArrival),
 });
 export type StopArrivals = z.infer<typeof stopArrivals>;

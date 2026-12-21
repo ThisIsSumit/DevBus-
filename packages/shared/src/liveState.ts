@@ -28,10 +28,16 @@ export const busState = z.object({
   speed: z.coerce.number().nonnegative(),
   heading: z.union([z.literal('').transform(() => null), z.coerce.number().min(0).max(360)]),
   sharers: z.coerce.number().int().positive(),
-  /** 0 to 1. Below LOW_CONFIDENCE for one rider alone. */
+  /** Sharers with a trust score of at least TRUSTED. Missing in a hash from before it was kept. */
+  trusted: z.coerce.number().int().nonnegative().default(0),
+  /** 0 to 1: how sure the merge is of the place. */
   confidence: z.coerce.number().min(0).max(1),
   /** When the bus was there, by the clock of the riders' phones. */
   updated_at: z.iso.datetime(),
+  /** delayed from LATE_S behind the timetable. */
+  status: z.enum(['live', 'delayed']).default('live'),
+  /** Seconds behind the timetable at the next stop, "" past the last one. */
+  delay_s: z.union([z.literal('').transform(() => null), z.coerce.number().int()]).default(null),
 });
 export type BusState = z.infer<typeof busState>;
 
@@ -44,6 +50,7 @@ export const toPosition = (tripId: string, bus: BusState): BusPosition => ({
   distanceAlong: bus.distance_along_m,
   speed: bus.speed,
   sharers: bus.sharers,
+  trusted: bus.trusted,
   confidence: bus.confidence,
   updatedAt: bus.updated_at,
 });

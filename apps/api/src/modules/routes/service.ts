@@ -1,23 +1,25 @@
 import { schema, type Db } from '@devbus/db';
 import {
-  busEta,
-  busKey,
-  busState,
-  etaKey,
-  liveKey,
-  passedKey,
+  confidenceOf,
+  dateOf,
+  DAY_MS,
   route as routeSchema,
-  toPosition,
-  type LiveBus,
+  timetableAt,
+  usualDelayS,
   type Route,
+  type RouteLive,
+  type ScheduledRun,
 } from '@devbus/shared';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 
 import { HttpError } from '../../errors';
+import { runsAround } from '../stops/timetable';
 
-const { routes, routeStops, scheduledTrips, stops, trips } = schema;
+import { coveredRuns, readLiveBuses, runKey } from './live';
+
+const { routes, routeStops, scheduledTrips, stops } = schema;
 
 /** All active routes, with their shapes and stops. Those with the most buses come first. */
 export const listRoutes = (db: Db) => readRoutes(db);
@@ -29,47 +31,83 @@ export async function getRoute(db: Db, routeId: string) {
   return route;
 }
 
-/** Live buses and ETAs on a route, as the worker last saw them. */
-export async function getLiveBuses(db: Db, redis: Redis, routeId: string): Promise<LiveBus[]> {
-  const [known, tripIds] = await Promise.all([
-    db.$count(routes, and(eq(routes.id, routeId), eq(routes.active, true))),
-    redis.zrange(liveKey(routeId), 0, -1),
-  ]);
-  if (known === 0) throw new HttpError('not_found', 'There is no such route');
-  if (tripIds.length === 0) return [];
-
-  const [departures, buses] = await Promise.all([
+/**
+ * Live buses and the timetable's runs that nobody shares, in the order the timetable has them
+ * leave. A run of the next 24 hours is listed until it should have reached its last stop.
+ */
+export async function getRouteLive(
+  db: Db,
+  redis: Redis,
+  routeId: string,
+  now: number,
+): Promise<RouteLive> {
+  const stopsOnRoute = await db
+    .select({ id: routeStops.stopId, distanceAlongM: routeStops.distanceAlongM })
+    .from(routeStops)
+    .innerJoin(routes, and(eq(routes.id, routeStops.routeId), eq(routes.active, true)))
+    .where(eq(routeStops.routeId, routeId))
+    .orderBy(asc(routeStops.seq));
+  if (stopsOnRoute.length === 0) throw new HttpError('not_found', 'There is no such route');
+  const [buses, departures] = await Promise.all([
+    readLiveBuses(db, redis, [routeId]),
     db
-      .select({ id: trips.id, scheduledTripId: trips.scheduledTripId })
-      .from(trips)
-      .where(inArray(trips.id, tripIds)),
-    Promise.all(tripIds.map((tripId) => readBus(redis, tripId))),
+      .select({
+        id: scheduledTrips.id,
+        direction: scheduledTrips.direction,
+        departTime: scheduledTrips.departTime,
+        daysOfWeek: scheduledTrips.daysOfWeek,
+        typicalDelayS: scheduledTrips.typicalDelayS,
+        delaySamples: scheduledTrips.delaySamples,
+      })
+      .from(scheduledTrips)
+      .where(eq(scheduledTrips.routeId, routeId)),
   ]);
-  return buses.flatMap((bus) => {
-    const departure = departures.find(({ id }) => id === bus?.position.tripId);
-    if (!bus || !departure) return [];
-    const { scheduledTripId } = departure;
-    // Later: "delayed" from the ETA worker, and how full it is from the reports.
-    return [{ ...bus, routeId, scheduledTripId, status: 'live' as const, fullness: null }];
-  });
-}
+  const covered = await coveredRuns(
+    db,
+    departures.map(({ id }) => id),
+    now,
+  );
 
-/** Undefined when its trip ended a moment ago. */
-async function readBus(redis: Redis, tripId: string) {
-  const [hash, etas, passedAt] = await Promise.all([
-    redis.hgetall(busKey(tripId)),
-    redis.hgetall(etaKey(tripId)),
-    redis.hgetall(passedKey(tripId)),
-  ]);
-  if (Object.keys(hash).length === 0) return undefined;
-  const bus = busState.parse(hash);
-  const times = busEta.shape.etas;
-  return {
-    direction: bus.direction,
-    position: toPosition(tripId, bus),
-    etas: times.parse(etas),
-    passedAt: times.parse(passedAt),
-  };
+  const runs = departures.flatMap((departure) => {
+    const stopsInOrder =
+      departure.direction === 'outbound' ? stopsOnRoute : [...stopsOnRoute].reverse();
+    const firstM = stopsInOrder[0]!.distanceAlongM;
+    const delayS = usualDelayS(departure);
+    return runsAround(departure.daysOfWeek, now).flatMap((day) => {
+      const serviceDate = dateOf(day);
+      if (covered.has(runKey(departure.id, serviceDate))) return [];
+      const expected = (along: number) =>
+        timetableAt(day, departure.departTime, Math.abs(along - firstM)) + (delayS ?? 0) * 1000;
+      const departs = expected(firstM);
+      const arrives = expected(stopsInOrder.at(-1)!.distanceAlongM);
+      if (arrives < now || departs >= now + DAY_MS) return [];
+      const run: ScheduledRun = {
+        source: 'scheduled',
+        confidence: 'scheduled',
+        scheduledTripId: departure.id,
+        routeId,
+        direction: departure.direction,
+        serviceDate,
+        departsAt: new Date(departs).toISOString(),
+        delayS,
+        etas: Object.fromEntries(
+          stopsInOrder.map(({ id, distanceAlongM }) => [
+            id,
+            new Date(expected(distanceAlongM)).toISOString(),
+          ]),
+        ),
+      };
+      return [{ leaves: departs - (delayS ?? 0) * 1000, trip: run }];
+    });
+  });
+  const live = buses.map(({ planned, serviceDate: _date, ...bus }) => {
+    const firstM = (bus.direction === 'outbound' ? stopsOnRoute[0] : stopsOnRoute.at(-1))!;
+    return {
+      leaves: planned(firstM.distanceAlongM),
+      trip: { ...bus, source: 'live' as const, confidence: confidenceOf(bus.position) },
+    };
+  });
+  return { trips: [...live, ...runs].sort((a, b) => a.leaves - b.leaves).map(({ trip }) => trip) };
 }
 
 const line = z.object({ coordinates: z.array(z.tuple([z.number(), z.number()])) });

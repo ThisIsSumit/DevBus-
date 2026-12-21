@@ -33,7 +33,14 @@ export type TripResult = Trip & {
   next?:
     | { kind: 'live'; time: number; lowConfidence: boolean }
     /** atStart: this trip sets off from the stop the time is for. */
-    | { kind: 'scheduled'; time: number; atStart: boolean };
+    /** time has the usual delay in it, timetableTime not. */
+    | {
+        kind: 'scheduled';
+        time: number;
+        timetableTime: number;
+        usualDelayS: number | null;
+        atStart: boolean;
+      };
   /** The timetable has not loaded yet. */
   loading: boolean;
 };
@@ -89,7 +96,13 @@ export function useSearchResults(text: string, position: Position | undefined, e
         loading: !scheduled[stopId],
         next: coming?.bus
           ? { kind: 'live', time: coming.time, lowConfidence: isLowConfidence(coming.bus) }
-          : planned && { kind: 'scheduled', time: planned.time, atStart: startsAt(trip, stopId) },
+          : planned && {
+              kind: 'scheduled',
+              time: planned.time,
+              timetableTime: planned.timetableTime ?? planned.time,
+              usualDelayS: planned.usualDelayS ?? null,
+              atStart: startsAt(trip, stopId),
+            },
       };
     }),
   };

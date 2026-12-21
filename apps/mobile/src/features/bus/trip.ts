@@ -1,6 +1,4 @@
-import type { LiveBus, Route, RouteStop } from '@devbus/shared';
-
-import { isLowConfidence } from '../tracking/arrivals';
+import { confidenceOf, type LiveBus, type Route, type RouteStop } from '@devbus/shared';
 
 export type StopOnTrip = {
   stop: RouteStop;
@@ -29,12 +27,8 @@ export function destinationOf(stops: StopOnTrip[], yourStopId: string): Destinat
   return last && { ...last, reason: yours ? 'leftYours' : 'lastStop' };
 }
 
-const HIGH_CONFIDENCE = 0.8;
-
-export function confidenceLevel(bus: LiveBus) {
-  if (isLowConfidence(bus)) return 'low';
-  return bus.position.confidence >= HIGH_CONFIDENCE ? 'high' : 'medium';
-}
+/** High with two or more trusted riders, as the server counts them. */
+export const confidenceLevel = (bus: LiveBus) => confidenceOf(bus.position);
 
 /** "06:58", and "1:05:00" from an hour up. */
 export function formatCountdown(milliseconds: number) {

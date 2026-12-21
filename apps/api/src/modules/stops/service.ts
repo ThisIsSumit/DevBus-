@@ -1,8 +1,16 @@
 import { schema, type Db } from '@devbus/db';
-import type { NearbyQuery, NearbyStop, StopArrivals } from '@devbus/shared';
+import {
+  confidenceOf,
+  type NearbyQuery,
+  type NearbyStop,
+  type StopArrival,
+  type StopArrivals,
+} from '@devbus/shared';
 import { and, eq, sql } from 'drizzle-orm';
+import type { Redis } from 'ioredis';
 
 import { HttpError } from '../../errors';
+import { coveredRuns, readLiveBuses, runKey } from '../routes/live';
 
 import { nextArrivals } from './timetable';
 
@@ -39,8 +47,16 @@ export async function findNearby(db: Db, { lat, lng }: NearbyQuery): Promise<Nea
   }));
 }
 
-/** Next buses at a stop. Only the timetable for now: live buses come in Phase 5. */
-export async function getArrivals(db: Db, stopId: string): Promise<StopArrivals> {
+/**
+ * Next buses at a stop in the next 24 hours, soonest first: the live ones with their predicted
+ * time, and the timetable's runs that nobody shares, with their usual delay.
+ */
+export async function getArrivals(
+  db: Db,
+  redis: Redis,
+  stopId: string,
+  now: number,
+): Promise<StopArrivals> {
   if ((await db.$count(stops, eq(stops.id, stopId))) === 0) {
     throw new HttpError('not_found', 'There is no such stop');
   }
@@ -60,6 +76,8 @@ export async function getArrivals(db: Db, stopId: string): Promise<StopArrivals>
       direction: scheduledTrips.direction,
       departTime: scheduledTrips.departTime,
       daysOfWeek: scheduledTrips.daysOfWeek,
+      typicalDelayS: scheduledTrips.typicalDelayS,
+      delaySamples: scheduledTrips.delaySamples,
       distanceAlongM: routeStops.distanceAlongM,
       startsAtM: sql<number>`
         case ${scheduledTrips.direction} when 'outbound' then ${ends.first} else ${ends.last} end`,
@@ -69,5 +87,44 @@ export async function getArrivals(db: Db, stopId: string): Promise<StopArrivals>
     .innerJoin(scheduledTrips, eq(scheduledTrips.routeId, routes.id))
     .innerJoin(ends, eq(ends.routeId, routes.id))
     .where(eq(routeStops.stopId, stopId));
-  return { scheduled: nextArrivals(departures, Date.now()) };
+
+  const here = new Map(departures.map(({ routeId, distanceAlongM }) => [routeId, distanceAlongM]));
+  const [buses, covered] = await Promise.all([
+    readLiveBuses(db, redis, [...here.keys()]),
+    coveredRuns(
+      db,
+      departures.map(({ scheduledTripId }) => scheduledTripId),
+      now,
+    ),
+  ]);
+
+  const live = buses.flatMap((bus): StopArrival[] => {
+    const eta = bus.etas[stopId];
+    const along = here.get(bus.routeId);
+    // A bus that has gone by is no longer coming.
+    if (!eta || along === undefined) return [];
+    const planned = bus.planned(along);
+    return [
+      {
+        source: 'live',
+        confidence: confidenceOf(bus.position),
+        tripId: bus.position.tripId,
+        scheduledTripId: bus.scheduledTripId,
+        routeId: bus.routeId,
+        direction: bus.direction,
+        serviceDate: bus.serviceDate,
+        time: eta,
+        timetableTime: new Date(planned).toISOString(),
+        delayS: Math.round((Date.parse(eta) - planned) / 1000),
+      },
+    ];
+  });
+  const scheduled = nextArrivals(departures, now).flatMap((arrival): StopArrival[] =>
+    covered.has(runKey(arrival.scheduledTripId, arrival.serviceDate))
+      ? []
+      : [{ ...arrival, source: 'scheduled', confidence: 'scheduled' }],
+  );
+  return {
+    arrivals: [...live, ...scheduled].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)),
+  };
 }

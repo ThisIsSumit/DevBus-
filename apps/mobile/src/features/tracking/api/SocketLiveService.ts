@@ -1,5 +1,4 @@
-import { liveBus, type Room, type ServerToClientEvents } from '@devbus/shared';
-import { z } from 'zod';
+import { routeLive, type LiveBus, type Room, type ServerToClientEvents } from '@devbus/shared';
 
 import { api } from '../../../lib/api';
 import type { BusSocket } from '../../../lib/socket';
@@ -21,8 +20,12 @@ export class SocketLiveService implements LiveService {
 
   constructor(private readonly createSocket: () => BusSocket) {}
 
-  getLiveBuses(routeId: string) {
-    return api(`/v1/routes/${routeId}/live`, z.array(liveBus));
+  async getLiveBuses(routeId: string) {
+    const { trips } = await api(`/v1/routes/${routeId}/live`, routeLive);
+    // The runs nobody shares come with the times at each stop: see transitService.
+    return trips.flatMap(({ source, confidence: _level, ...bus }): LiveBus[] =>
+      source === 'live' ? [bus as LiveBus] : [],
+    );
   }
 
   subscribe(room: Room, listener: LiveListener) {

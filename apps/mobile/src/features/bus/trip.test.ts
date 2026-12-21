@@ -30,10 +30,13 @@ function bus(direction: LiveBus['direction'], confidence = 0.9): LiveBus {
       distanceAlong: 100,
       speed: 10,
       sharers: 2,
+      // Low confidence in these tests means one trusted rider.
+      trusted: confidence < 0.5 ? 1 : 2,
       confidence,
       updatedAt: '2026-01-17T04:05:00.000Z',
     },
     etas: Object.fromEntries(ahead.map((id) => [id, '2026-01-17T04:12:00.000Z'])),
+    delayS: 0,
     passedAt: { [first!]: '2026-01-17T03:00:00.000Z' },
   };
 }
@@ -59,12 +62,12 @@ describe('a trip', () => {
     expect(elsewhere).toMatchObject({ reason: 'lastStop', stop: { id: UNA } });
   });
 
-  it('names the confidence', () => {
-    expect([0.4, 0.6, 0.9].map((value) => confidenceLevel(bus('inbound', value)))).toEqual([
-      'low',
-      'medium',
-      'high',
-    ]);
+  it('is sure with two trusted riders, and unsure with one', () => {
+    const withTrusted = (trusted: number) => {
+      const shared = bus('inbound');
+      return confidenceLevel({ ...shared, position: { ...shared.position, trusted } });
+    };
+    expect([0, 1, 2, 3].map(withTrusted)).toEqual(['low', 'low', 'high', 'high']);
   });
 
   it('formats the countdown', () => {

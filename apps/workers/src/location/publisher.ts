@@ -21,7 +21,7 @@ export type Update = {
   /** Only when the bus appears on the map or leaves it. */
   status?: TripStatusChange['status'];
   /** Missing once the trip is over. */
-  now?: { position: BusPosition; etas: Record<string, string> };
+  now?: { position: BusPosition; etas: Record<string, string>; delayS: number | null };
 };
 
 export type Publisher = {
@@ -60,7 +60,7 @@ export function createPublisher(redis: Redis, log: Logger): Publisher {
       // A stop hears nothing more about a bus that has gone past it.
       const rooms = [routeRoom(routeId), ...Object.keys(now.etas).map(stopRoom)];
       emitter.to(rooms).emit('bus.position', now.position);
-      emitter.to(rooms).emit('bus.eta', { tripId, etas: now.etas });
+      emitter.to(rooms).emit('bus.eta', { tripId, etas: now.etas, delayS: now.delayS });
     }
   };
 

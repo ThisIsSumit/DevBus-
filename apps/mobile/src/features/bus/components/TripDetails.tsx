@@ -23,7 +23,7 @@ import { confidenceLevel, type Destination, type StopOnTrip } from '../trip';
 import { AlertCard } from './AlertCard';
 import { Countdown } from './Countdown';
 
-const confidenceTones = { high: 'good', medium: 'plain', low: 'uncertain' } as const;
+const confidenceTones = { high: 'good', low: 'uncertain' } as const;
 
 type TripDetailsProps = {
   bus: LiveBus;

@@ -1,5 +1,5 @@
 import {
-  LOW_CONFIDENCE,
+  confidenceOf,
   type Direction,
   type LiveBus,
   type PlaceName,
@@ -21,8 +21,12 @@ export type Arrival = {
   time: number;
   /** Missing when the time comes from the timetable. */
   bus?: LiveBus;
-  /** Only when the time comes from the timetable. */
+  /** Only when the time comes from the timetable. Then `time` has the usual delay in it. */
   scheduledTripId?: string;
+  /** The timetable's own time, without the usual delay. Only for the timetable. */
+  timetableTime?: number;
+  /** How late this run usually is, in seconds. Only for the timetable; null while unknown. */
+  usualDelayS?: number | null;
 };
 
 export type Heading =
@@ -32,7 +36,8 @@ export type Heading =
   | { kind: 'to'; town: PlaceName }
   | { kind: 'through'; from: PlaceName; to: PlaceName };
 
-export const isLowConfidence = (bus: LiveBus) => bus.position.confidence < LOW_CONFIDENCE;
+/** One rider, or riders with little trust: drawn dashed, with a "~" before its minutes. */
+export const isLowConfidence = (bus: LiveBus) => confidenceOf(bus.position) === 'low';
 
 export function headingAt(route: Route, direction: Direction, stopId: string): Heading {
   const outbound = direction === 'outbound';
@@ -57,7 +62,7 @@ export function listArrivals({ stopId, routes, buses, scheduled, now }: ListOpti
     direction: Direction,
     key: string,
     time: string,
-    more: Pick<Arrival, 'bus' | 'scheduledTripId'> = {},
+    more: Pick<Arrival, 'bus' | 'scheduledTripId' | 'timetableTime' | 'usualDelayS'> = {},
   ) => {
     const route = routes.find((candidate) => candidate.id === id);
     if (!route) return [];
@@ -81,8 +86,12 @@ export function listArrivals({ stopId, routes, buses, scheduled, now }: ListOpti
   const liveTrips = new Set(buses.map((bus) => bus.scheduledTripId));
   const timetable: Arrival[] = scheduled
     .filter(({ scheduledTripId }) => !liveTrips.has(scheduledTripId))
-    .flatMap(({ routeId, direction, scheduledTripId, time }) =>
-      build(routeId, direction, `${scheduledTripId}-${time}`, time, { scheduledTripId }),
+    .flatMap(({ routeId, direction, scheduledTripId, time, timetableTime, delayS }) =>
+      build(routeId, direction, `${scheduledTripId}-${time}`, time, {
+        scheduledTripId,
+        timetableTime: Date.parse(timetableTime),
+        usualDelayS: delayS,
+      }),
     )
     .filter(({ time }) => time >= now);
 

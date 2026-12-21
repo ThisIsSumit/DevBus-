@@ -76,8 +76,9 @@ it('keeps a bus up to date from events', async () => {
 
   const stopIds = Object.keys(bus.etas);
   const later = Object.fromEntries(Object.entries(bus.etas).slice(1));
-  const updated = find(applyEta(buses, { tripId: 'una-b-1', etas: later }));
+  const updated = find(applyEta(buses, { tripId: 'una-b-1', etas: later, delayS: 600 }));
   expect(updated?.passedAt).toHaveProperty(stopIds[0]!);
+  expect(updated?.delayS).toBe(600);
   expect(
     find(applyStatus(buses, { tripId: 'una-b-1', routeId: UNA_ROUTE_ID, status: 'completed' })),
   ).toBeUndefined();

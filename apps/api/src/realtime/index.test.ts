@@ -87,11 +87,12 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with Redis', () => {
       distanceAlong: 3327,
       speed: 9.5,
       sharers: 2,
+      trusted: 2,
       confidence: 0.7,
       updatedAt: '2026-01-17T03:10:00.000Z',
     };
     const etas = { [stopIds.at(-1)!]: '2026-01-17T03:20:00.000Z' };
-    publisher.update({ tripId, routeId, stopIds, status, now: { position, etas } });
+    publisher.update({ tripId, routeId, stopIds, status, now: { position, etas, delayS: null } });
     return tripId;
   }
 
