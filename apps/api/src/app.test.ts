@@ -99,12 +99,7 @@ describe('errors', () => {
     expect(error).toMatchObject({ status: 400, code: 'invalid_request' });
   });
 
-  it('says which endpoints are not built, and which do not exist', async () => {
-    const impact = {
-      url: '/v1/me/impact',
-      headers: { authorization: `Bearer ${app.jwt.sign({ sub: 'user-1', role: 'rider' })}` },
-    };
-    expect(await failing(impact)).toMatchObject({ status: 501, code: 'not_built' });
+  it('says which endpoints do not exist', async () => {
     expect(await failing('/v1/nothing')).toMatchObject({ status: 404, code: 'not_found' });
   });
 
@@ -130,4 +125,25 @@ it('reports the database and Redis as down', async () => {
   const response = await app.inject('/health');
   expect(response.statusCode).toBe(503);
   expect(response.json()).toEqual({ status: 'down', checks: { db: 'down', redis: 'down' } });
+});
+
+describe('the admin page', () => {
+  it('is served with its script from a file of its own, which the page’s policy allows', async () => {
+    const page = await app.inject('/admin');
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-type']).toMatch(/^text\/html/);
+    expect(page.body).toContain('<script src="/admin/admin.js"></script>');
+    expect(page.body).not.toMatch(/<script>/);
+    expect(String(page.headers['content-security-policy'])).toContain("script-src 'self'");
+
+    const script = await app.inject('/admin/admin.js');
+    expect(script.statusCode).toBe(200);
+    expect(script.headers['content-type']).toMatch(/^text\/javascript/);
+    // What the server sends is put in as text, never as HTML.
+    expect(script.body).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
+  });
+
+  it('asks for a signed-in admin before it lists anything', async () => {
+    expect((await failing('/v1/admin/flags')).status).toBe(401);
+  });
 });

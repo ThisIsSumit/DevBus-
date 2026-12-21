@@ -1,17 +1,14 @@
-import { schema, type Db } from '@devbus/db';
-import type { JoinBody, JoinedTrip, RiderMode, UserRole } from '@devbus/shared';
+import { schema, settleHelped, type Db } from '@devbus/db';
+import type { JoinBody, JoinedTrip, OnBusAnswer, UserRole } from '@devbus/shared';
 import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 
-import { HttpError, notBuilt } from '../../errors';
+import { HttpError } from '../../errors';
 
 import { serviceDateOf } from './serviceDate';
 
-const { routes, scheduledTrips, tripRiders, trips, users } = schema;
+const { riderFlags, routes, scheduledTrips, tripRiders, trips, tripViews, users } = schema;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-
-/** Before anyone has compared them with others on the same bus. Conductors start higher. */
-const FIRST_TRUST: Record<RiderMode, number> = { rider: 0.5, conductor: 0.8 };
 
 /** Starts sharing on a trip. Asking again changes nothing; another trip ends the one before. */
 export function joinTrip(
@@ -25,7 +22,7 @@ export function joinTrip(
   return db.transaction(async (tx) => {
     // Locked, so two requests of one phone cannot both start a trip.
     const [known] = await tx
-      .select({ id: users.id })
+      .select({ id: users.id, trustScore: users.trustScore })
       .from(users)
       .where(eq(users.id, user.sub))
       .for('update');
@@ -46,11 +43,14 @@ export function joinTrip(
       .update(tripRiders)
       .set({ leftAt: new Date() })
       .where(and(sharing, ne(tripRiders.tripId, tripId)));
+    // The trip before ended here: count the people it helped.
+    await settleHelped(tx, { userId: user.sub });
     if ((await tx.$count(tripRiders, sharing)) === 0) {
       const { mode } = body;
       await tx
         .insert(tripRiders)
-        .values({ tripId, userId: user.sub, mode, trustScore: FIRST_TRUST[mode] });
+        // The rider's trust so far: it rises with trips that agree with others, falls with flags.
+        .values({ tripId, userId: user.sub, mode, trustScore: known.trustScore });
     }
     return { tripId };
   });
@@ -75,7 +75,7 @@ async function runOf(tx: Tx, scheduledTripId: string) {
   return trip.id;
 }
 
-/** Ends sharing. Nothing happens for someone who has already left. */
+/** Ends sharing, and counts the people it helped. Nothing happens for someone who has already left. */
 export async function leaveTrip(db: Db, userId: string, tripId: string) {
   await db
     .update(tripRiders)
@@ -83,9 +83,36 @@ export async function leaveTrip(db: Db, userId: string, tripId: string) {
     .where(
       and(eq(tripRiders.userId, userId), eq(tripRiders.tripId, tripId), isNull(tripRiders.leftAt)),
     );
+  await settleHelped(db, { tripId });
 }
 
-/** Trips shared, people helped, streak. */
-export async function getImpact(_userId: string) {
-  return notBuilt();
+/**
+ * The answer to "Are you on this bus?", asked when the location worker flagged the rider. Not on it:
+ * they leave the trip, as their phone stops sharing.
+ */
+export async function answerOnBus(db: Db, userId: string, tripId: string, { onBus }: OnBusAnswer) {
+  const asked = and(
+    eq(riderFlags.tripId, tripId),
+    eq(riderFlags.userId, userId),
+    eq(riderFlags.reason, 'off_bus'),
+  );
+  const answered = await db
+    .update(riderFlags)
+    .set({ saidOnBus: onBus, answeredAt: new Date() })
+    .where(asked)
+    .returning({ id: riderFlags.id });
+  if (answered.length === 0) throw new HttpError('not_found', 'Nobody asked you about this trip');
+  if (!onBus) await leaveTrip(db, userId, tripId);
+}
+
+/**
+ * Someone has this live bus open in the app: kept by the minute, to count the people its riders
+ * helped. Only while the trip runs.
+ */
+export async function viewTrip(db: Db, userId: string, tripId: string, now: number) {
+  const viewedAt = new Date(now - (now % 60_000));
+  const [trip] = await db.select({ status: trips.status }).from(trips).where(eq(trips.id, tripId));
+  if (!trip) throw new HttpError('not_found', 'No such trip');
+  if (trip.status !== 'live') return;
+  await db.insert(tripViews).values({ tripId, userId, viewedAt }).onConflictDoNothing();
 }

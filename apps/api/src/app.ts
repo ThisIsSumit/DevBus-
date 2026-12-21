@@ -8,8 +8,10 @@ import type { Env } from './env';
 import { handleErrors, handleNotFound } from './errors';
 import { healthRoute } from './health';
 import { loggerOptions } from './logger';
+import { adminPage, adminRoutes } from './modules/admin/routes';
 import { alertRoutes } from './modules/alerts/routes';
 import { authRoutes } from './modules/auth/routes';
+import { conductorRoutes } from './modules/conductor/routes';
 import { deviceRoutes } from './modules/devices/routes';
 import { pointRoutes } from './modules/points/routes';
 import { reportRoutes } from './modules/reports/routes';
@@ -48,6 +50,7 @@ export async function buildApp(env: Env, sms?: SmsProvider) {
   handleNotFound(app);
 
   await app.register(healthRoute);
+  await app.register(adminPage);
   await app.register(
     async (v1) => {
       await v1.register(authRoutes, {
@@ -60,7 +63,10 @@ export async function buildApp(env: Env, sms?: SmsProvider) {
       await v1.register(pointRoutes);
       await v1.register(alertRoutes);
       await v1.register(deviceRoutes);
+      // The secret of the phone numbers also hides the PINs.
+      await v1.register(conductorRoutes, { pinSalt: env.PHONE_SALT });
       await v1.register(reportRoutes);
+      await v1.register(adminRoutes);
     },
     { prefix: '/v1' },
   );

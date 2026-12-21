@@ -2,17 +2,23 @@ import { fileURLToPath } from 'node:url';
 
 import { migrateDb, schema } from '@devbus/db';
 import {
+  adminFlags,
   alertFiredKey,
   alertList,
   busKey,
+  conductorPin,
+  conductorVerified,
+  dutyDay,
   dateOf,
   etaKey,
+  impact,
   joinedTrip,
   liveKey,
   nearbyStop,
   passedKey,
   POINTS_STREAM,
   repeatingAlert,
+  reportResult,
   route as routeSchema,
   routeLive,
   runOf,
@@ -23,9 +29,10 @@ import {
   timetableAt,
   tripAlert,
   type UserRole,
+  weekday,
 } from '@devbus/shared';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import type { Road, Timetable } from '../seed/files';
@@ -33,6 +40,7 @@ import { seedRoute, stableId } from '../seed/seedRoute';
 
 import { buildApp } from './app';
 import { readEnv } from './env';
+import { conductorToday } from './modules/conductor/service';
 
 // Databases of their own: see "Checks" in the README.
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? '';
@@ -468,6 +476,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
           direction: 'outbound',
           status: 'delayed',
           fullness: null,
+          breakdown: false,
           position: {
             tripId,
             lat: 31.53,
@@ -735,6 +744,607 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
         lang: 'en',
       });
       expect(wrong.statusCode).toBe(400);
+    });
+  });
+
+  describe('conductors', () => {
+    const routeId = stableId('route TSA-TSB');
+    const departure = (direction: string, time: string) =>
+      stableId(`departure TSA-TSB ${direction} ${time} ${everyDay.join()}`);
+    const { conductorPins, conductors, stopAlerts, tripRiders, trips, users } = schema;
+    beforeAll(() => seedRoute(app.db, road, timetable));
+    afterAll(async () => {
+      await app.db.delete(stopAlerts);
+      await app.db.delete(trips);
+    });
+
+    async function person(role: UserRole = 'rider') {
+      const [user] = await app.db
+        .insert(users)
+        .values({ phoneHash: crypto.randomUUID(), role })
+        .returning({ id: users.id });
+      const id = user!.id;
+      let token = app.jwt.sign({ sub: id, role });
+      const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
+        app.inject({
+          method,
+          url: `/v1${url}`,
+          payload,
+          headers: { authorization: `Bearer ${token}` },
+        });
+      return { id, call, useToken: (next: string) => void (token = next) };
+    }
+    async function newPin(validDays?: number) {
+      const admin = await person('admin');
+      const response = await admin.call('POST', '/admin/conductor-pins', {
+        depot: 'Hamirpur depot',
+        validDays,
+      });
+      expect(response.statusCode).toBe(201);
+      return conductorPin.strict().parse(response.json());
+    }
+    const roleIn = (token: string) => app.jwt.decode<{ role: UserRole }>(token)?.role;
+
+    it('lets admins alone create depot PINs, each one different', async () => {
+      const { pin, depot, expiresAt } = await newPin();
+      expect(pin).toMatch(/^\d{4}$/);
+      expect(depot).toBe('Hamirpur depot');
+      expect(Date.parse(expiresAt) - Date.now()).toBeCloseTo(30 * 24 * 3600_000, -5);
+      const saved = await app.db.select().from(conductorPins);
+      expect(saved.some((row) => row.pinHash.includes(pin))).toBe(false);
+
+      const rider = await person();
+      const refused = await rider.call('POST', '/admin/conductor-pins', { depot: 'Mine' });
+      expect(refused.statusCode).toBe(403);
+      const admin = await person('admin');
+      const bad = await admin.call('POST', '/admin/conductor-pins', { depot: '', validDays: 365 });
+      expect(bad.statusCode).toBe(400);
+
+      const pins = await Promise.all([1, 2, 3, 4, 5].map(() => newPin()));
+      expect(new Set(pins.map(({ pin: each }) => each)).size).toBe(5);
+    });
+
+    it('makes a rider a conductor of their route, who then starts with more trust', async () => {
+      const { pin } = await newPin();
+      const rider = await person();
+      const wrong = String((Number(pin) + 1) % 10_000).padStart(4, '0');
+      const refused = await rider.call('POST', '/conductor/verify', { pin: wrong, routeId });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().error.code).toBe('wrong_code');
+      expect((await rider.call('GET', '/conductor/today')).statusCode).toBe(403);
+
+      const verified = await rider.call('POST', '/conductor/verify', { pin, routeId });
+      expect(verified.statusCode).toBe(200);
+      const { accessToken } = conductorVerified.strict().parse(verified.json());
+      expect(roleIn(accessToken)).toBe('conductor');
+      const [saved] = await app.db.select().from(users).where(eq(users.id, rider.id));
+      expect(saved?.role).toBe('conductor');
+      expect(
+        await app.db.select().from(conductors).where(eq(conductors.userId, rider.id)),
+      ).toMatchObject([{ routeId }]);
+
+      rider.useToken(accessToken);
+      const joined = await rider.call('POST', '/trips/join', {
+        scheduledTripId: departure('outbound', '08:30'),
+        mode: 'conductor',
+      });
+      expect(joined.statusCode).toBe(200);
+      const [riding] = await app.db
+        .select()
+        .from(tripRiders)
+        .where(eq(tripRiders.userId, rider.id));
+      expect(riding).toMatchObject({ mode: 'conductor', trustScore: 0.8 });
+
+      // An admin who verifies stays an admin.
+      const admin = await person('admin');
+      const again = await admin.call('POST', '/conductor/verify', { pin, routeId });
+      expect(roleIn(conductorVerified.parse(again.json()).accessToken)).toBe('admin');
+    });
+
+    it('refuses old and taken back PINs, and stops guessing after 5 tries', async () => {
+      const old = await newPin();
+      await app.db.update(conductorPins).set({ expiresAt: new Date(Date.now() - 1000) });
+      const rider = await person();
+      const verify = (pin: string, route = routeId) =>
+        rider.call('POST', '/conductor/verify', { pin, routeId: route });
+      expect((await verify(old.pin)).statusCode).toBe(400);
+
+      const { pin } = await newPin();
+      for (const guess of ['0000', '0001', '0002', '0003']) {
+        if (guess !== pin) await verify(guess);
+      }
+      expect((await verify(pin, crypto.randomUUID())).statusCode).toBe(404);
+      expect((await verify(pin)).statusCode).toBe(429);
+      await app.redis.flushdb();
+      expect((await verify(pin)).statusCode).toBe(200);
+    });
+
+    it("lists today's departures of the route: done, live and next", async () => {
+      const { pin } = await newPin();
+      const conductor = await person();
+      await conductor.call('POST', '/conductor/verify', { pin, routeId });
+      const waiter = await person();
+      const serviceDate = dateOf(Date.now());
+      const [early] = await app.db
+        .insert(trips)
+        .values({ scheduledTripId: departure('outbound', '08:30'), serviceDate })
+        .onConflictDoUpdate({
+          target: [trips.scheduledTripId, trips.serviceDate],
+          set: { status: 'completed' },
+        })
+        .returning({ id: trips.id });
+      await app.db.update(trips).set({ status: 'completed' }).where(eq(trips.id, early!.id));
+      await app.db
+        .insert(trips)
+        .values({ scheduledTripId: departure('outbound', '10:00'), serviceDate, status: 'live' })
+        .onConflictDoUpdate({
+          target: [trips.scheduledTripId, trips.serviceDate],
+          set: { status: 'live' },
+        });
+      await app.db
+        .insert(tripRiders)
+        .values({ tripId: early!.id, userId: conductor.id, mode: 'conductor', trustScore: 0.8 });
+      const [middle] = await app.db.select({ id: schema.stops.id }).from(schema.stops).limit(1);
+      await app.db
+        .insert(stopAlerts)
+        .values({ userId: waiter.id, tripId: early!.id, stopId: middle!.id, minutesBefore: 5 });
+
+      const at = (clock: number) => startOfDay(Date.now()) + clock * 3600_000;
+      const statuses = async (now: number) =>
+        (await conductorToday(app.db, conductor.id, now)).trips.map(
+          ({ direction, departTime, status }) => `${departTime} ${direction} ${status}`,
+        );
+      expect(await statuses(at(9))).toEqual([
+        '08:30 outbound done',
+        '09:15 inbound next',
+        '10:00 outbound live',
+      ]);
+      // Nobody shared the 09:15, which should long have arrived.
+      expect(await statuses(at(11))).toEqual([
+        '08:30 outbound done',
+        '09:15 inbound done',
+        '10:00 outbound live',
+      ]);
+
+      const today = dutyDay
+        .strict()
+        .parse((await conductor.call('GET', '/conductor/today')).json());
+      expect(today.peopleToday).toBe(1);
+      expect(today.trips).toHaveLength(3);
+    });
+  });
+
+  describe('reports', () => {
+    const routeId = stableId('route TSA-TSB');
+    const [middle, end] = ['mid', 'end'].map((id) => stableId(`stop test-${id}`));
+    const early = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
+    const { reports, stopAlerts, tripRiders, trips, users } = schema;
+    beforeAll(() => seedRoute(app.db, road, timetable));
+    afterEach(async () => {
+      await app.db.delete(stopAlerts);
+      await app.db.delete(trips);
+    });
+
+    /** Someone signed in. trust: the score of an earlier ride, which makes them trusted or not. */
+    async function person(trust?: number) {
+      const [user] = await app.db
+        .insert(users)
+        .values({ phoneHash: crypto.randomUUID() })
+        .returning({ id: users.id });
+      const id = user!.id;
+      if (trust !== undefined) {
+        const [before] = await app.db
+          .insert(trips)
+          .values({ scheduledTripId: early!, serviceDate: '2026-01-01', status: 'completed' })
+          .onConflictDoUpdate({
+            target: [trips.scheduledTripId, trips.serviceDate],
+            set: { status: 'completed' },
+          })
+          .returning({ id: trips.id });
+        await app.db
+          .insert(tripRiders)
+          .values({ tripId: before!.id, userId: id, mode: 'rider', trustScore: trust });
+      }
+      const authorization = `Bearer ${app.jwt.sign({ sub: id, role: 'rider' })}`;
+      const report = (payload: object) =>
+        app.inject({ method: 'POST', url: '/v1/reports', payload, headers: { authorization } });
+      return { id, report };
+    }
+
+    /** Today's 08:30 on the map, past Middle and on its way to End. */
+    async function liveBus() {
+      const [trip] = await app.db
+        .insert(trips)
+        .values({ scheduledTripId: early!, serviceDate: dateOf(Date.now()), status: 'live' })
+        .returning({ id: trips.id });
+      const tripId = trip!.id;
+      await app.redis.hset(busKey(tripId), {
+        route_id: routeId,
+        direction: 'outbound',
+        lat: 31.53,
+        lng: 76.5,
+        distance_along_m: 3327,
+        speed: 9.5,
+        heading: '',
+        sharers: 1,
+        trusted: 1,
+        confidence: 0.7,
+        updated_at: new Date().toISOString(),
+      });
+      await app.redis.hset(etaKey(tripId), {
+        [end!]: new Date(Date.now() + 600_000).toISOString(),
+      });
+      await app.redis.geoadd(liveKey(routeId), 76.5, 31.53, tripId);
+      return tripId;
+    }
+    const liveBuses = async () =>
+      routeLive
+        .parse((await app.inject(`/v1/routes/${routeId}/live`)).json())
+        .trips.flatMap((trip) => (trip.source === 'live' ? [trip] : []));
+    /** The events the API sends to phones through Redis, by name. */
+    async function heard() {
+      const listener = app.redis.duplicate({ enableOfflineQueue: true, lazyConnect: false });
+      const names: string[] = [];
+      listener.on('pmessageBuffer', (_pattern, _channel, message: Buffer) => {
+        const text = message.toString('latin1');
+        names.push(...['trip.report', 'trip.status'].filter((name) => text.includes(name)));
+      });
+      await listener.psubscribe('socket.io#*');
+      return {
+        names: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return names;
+        },
+        stop: () => listener.disconnect(),
+      };
+    }
+
+    it('tells the stops ahead how full a bus is and that it broke down', async () => {
+      const tripId = await liveBus();
+      const reporter = await person();
+      const [ahead, behind] = [await person(), await person()];
+      await app.db.insert(stopAlerts).values([
+        { userId: ahead.id, tripId, stopId: end!, minutesBefore: 5 },
+        { userId: behind.id, tripId, stopId: middle!, minutesBefore: 5 },
+        // Telling yourself does not count.
+        { userId: reporter.id, tripId, stopId: end!, minutesBefore: 5 },
+      ]);
+      const events = await heard();
+
+      const crowded = await reporter.report({ tripId, type: 'crowded', fullness: 'standing' });
+      expect(crowded.statusCode).toBe(201);
+      expect(reportResult.strict().parse(crowded.json())).toEqual({
+        waitingAhead: 1,
+        cancelled: false,
+      });
+      const breakdown = await reporter.report({ tripId, type: 'breakdown', fullness: null });
+      expect(breakdown.json()).toEqual({ waitingAhead: 1, cancelled: false });
+      expect(await events.names()).toEqual(['trip.report', 'trip.report']);
+      events.stop();
+      expect(await liveBuses()).toMatchObject([{ fullness: 'standing', breakdown: true }]);
+
+      const unsaid = await reporter.report({ tripId, type: 'crowded', fullness: null });
+      expect(unsaid.statusCode).toBe(400);
+      const unknown = await reporter.report({
+        tripId: crypto.randomUUID(),
+        type: 'breakdown',
+        fullness: null,
+      });
+      expect(unknown.statusCode).toBe(404);
+      // Saved without a fullness, whatever the phone sent.
+      await reporter.report({ tripId, type: 'breakdown', fullness: 'packed' });
+      const saved = await app.db.select().from(reports).where(eq(reports.tripId, tripId));
+      expect(saved.map(({ type, fullness }) => `${type} ${fullness}`).sort()).toEqual([
+        'breakdown null',
+        'breakdown null',
+        'crowded standing',
+      ]);
+    });
+
+    it('cancels a trip once two trusted riders say so, and takes it off the map', async () => {
+      const tripId = await liveBus();
+      const onBoard = await person();
+      await app.db
+        .insert(tripRiders)
+        .values({ tripId, userId: onBoard.id, mode: 'rider', trustScore: 0.5 });
+      const cancelled = { tripId, type: 'cancelled', fullness: null };
+      const [first, untrusted, newcomer, second] = [
+        await person(0.5),
+        await person(0.2),
+        await person(),
+        await person(0.9),
+      ];
+
+      for (const someone of [first, first, untrusted, newcomer]) {
+        expect((await someone.report(cancelled)).json()).toMatchObject({ cancelled: false });
+      }
+      expect(await liveBuses()).toHaveLength(1);
+
+      const events = await heard();
+      const last = await second.report(cancelled);
+      expect(last.statusCode).toBe(201);
+      expect(last.json()).toMatchObject({ cancelled: true });
+      expect(await events.names()).toEqual(['trip.status']);
+      events.stop();
+      const [trip] = await app.db.select().from(trips).where(eq(trips.id, tripId));
+      expect(trip).toMatchObject({ status: 'cancelled', endReason: null });
+      const [ride] = await app.db.select().from(tripRiders).where(eq(tripRiders.tripId, tripId));
+      expect(ride?.leftAt).toBeInstanceOf(Date);
+      expect(await liveBuses()).toEqual([]);
+      expect(await app.redis.exists(busKey(tripId), etaKey(tripId))).toBe(0);
+
+      // Saying it again is fine; anything else about it is too late.
+      expect((await newcomer.report(cancelled)).json()).toMatchObject({ cancelled: true });
+      const late = await first.report({ tripId, type: 'crowded', fullness: 'packed' });
+      expect(late.statusCode).toBe(404);
+    });
+
+    it('takes a rider off a bus that is not theirs, and limits how often anyone reports', async () => {
+      const tripId = await liveBus();
+      const lost = await person();
+      await app.db
+        .insert(tripRiders)
+        .values({ tripId, userId: lost.id, mode: 'rider', trustScore: 0.5 });
+      const wrong = await lost.report({ tripId, type: 'wrong_bus', fullness: null });
+      expect(wrong.statusCode).toBe(201);
+      const [ride] = await app.db.select().from(tripRiders).where(eq(tripRiders.userId, lost.id));
+      expect(ride?.leftAt).toBeInstanceOf(Date);
+
+      const busy = await person();
+      const crowded = { tripId, type: 'crowded', fullness: 'packed' };
+      const codes = [];
+      for (let n = 0; n < 11; n += 1) codes.push((await busy.report(crowded)).statusCode);
+      expect(codes.filter((code) => code === 201)).toHaveLength(10);
+      expect(codes.at(-1)).toBe(429);
+      // Someone else on the same bus still can.
+      expect((await lost.report(crowded)).statusCode).toBe(201);
+    });
+  });
+
+  describe('trust and flags', () => {
+    const early = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
+    const { riderFlags, tripRiders, trips, users } = schema;
+    beforeAll(() => seedRoute(app.db, road, timetable));
+    afterEach(async () => {
+      await app.db.delete(trips);
+    });
+
+    async function person(role: UserRole = 'rider', trustScore?: number) {
+      const [user] = await app.db
+        .insert(users)
+        .values({ phoneHash: crypto.randomUUID(), role, trustScore })
+        .returning({ id: users.id });
+      const id = user!.id;
+      const authorization = `Bearer ${app.jwt.sign({ sub: id, role })}`;
+      const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
+        app.inject({ method, url: `/v1${url}`, payload, headers: { authorization } });
+      return { id, call };
+    }
+    async function rideToday(userId: string) {
+      const [trip] = await app.db
+        .insert(trips)
+        .values({ scheduledTripId: early!, serviceDate: dateOf(Date.now()), status: 'live' })
+        .onConflictDoUpdate({
+          target: [trips.scheduledTripId, trips.serviceDate],
+          set: { status: 'live' },
+        })
+        .returning({ id: trips.id });
+      await app.db
+        .insert(tripRiders)
+        .values({ tripId: trip!.id, userId, mode: 'rider', trustScore: 0.5 });
+      return trip!.id;
+    }
+
+    it('starts each ride with the trust the rider has earned', async () => {
+      const doubted = await person('rider', 0.3);
+      const joined = await doubted.call('POST', '/trips/join', {
+        scheduledTripId: early,
+        mode: 'rider',
+      });
+      expect(joined.statusCode).toBe(200);
+      const [ride] = await app.db
+        .select()
+        .from(tripRiders)
+        .where(eq(tripRiders.userId, doubted.id));
+      expect(ride?.trustScore).toBeCloseTo(0.3);
+      const [fresh] = await app.db
+        .select()
+        .from(users)
+        .where(eq(users.id, (await person()).id));
+      expect(fresh?.trustScore).toBe(0.5);
+    });
+
+    it('takes the answer to "Are you on this bus?"; no takes the rider off it', async () => {
+      const [yes, no, unasked] = [await person(), await person(), await person()];
+      const tripId = await rideToday(yes.id);
+      await rideToday(no.id);
+      await rideToday(unasked.id);
+      await app.db.insert(riderFlags).values([
+        { tripId, userId: yes.id, reason: 'off_bus' },
+        { tripId, userId: no.id, reason: 'off_bus' },
+      ]);
+
+      const answer = (who: typeof yes, body: object) =>
+        who.call('POST', `/trips/${tripId}/on-bus`, body);
+      expect((await answer(yes, { onBus: true })).statusCode).toBe(204);
+      expect((await answer(no, { onBus: false })).statusCode).toBe(204);
+      expect((await answer(unasked, { onBus: true })).statusCode).toBe(404);
+      expect((await answer(yes, { onBus: 'yes' })).statusCode).toBe(400);
+
+      const flags = await app.db.select().from(riderFlags).where(eq(riderFlags.tripId, tripId));
+      const said = Object.fromEntries(flags.map(({ userId, saidOnBus }) => [userId, saidOnBus]));
+      expect(said).toEqual({ [yes.id]: true, [no.id]: false });
+      const rides = await app.db.select().from(tripRiders).where(eq(tripRiders.tripId, tripId));
+      const left = Object.fromEntries(rides.map(({ userId, leftAt }) => [userId, leftAt !== null]));
+      expect(left).toEqual({ [yes.id]: false, [no.id]: true, [unasked.id]: false });
+    });
+
+    it('lists flagged trips and riders, for admins alone', async () => {
+      const [faker, lost] = [await person('rider', 0.2), await person('rider', 0.4)];
+      const tripId = await rideToday(faker.id);
+      await rideToday(lost.id);
+      await app.db.insert(riderFlags).values([
+        { tripId, userId: faker.id, reason: 'mock_location' },
+        { tripId, userId: faker.id, reason: 'off_bus', saidOnBus: true },
+        { tripId, userId: lost.id, reason: 'off_bus', saidOnBus: false },
+      ]);
+
+      expect((await faker.call('GET', '/admin/flags')).statusCode).toBe(403);
+      const admin = await person('admin');
+      const flags = adminFlags.strict().parse((await admin.call('GET', '/admin/flags')).json());
+      expect(flags.trips).toMatchObject([
+        {
+          tripId,
+          routeCode: 'TSA-TSB',
+          direction: 'outbound',
+          departTime: '08:30',
+          status: 'live',
+          flaggedRiders: 2,
+          mockLocation: 1,
+          offBus: 2,
+        },
+      ]);
+      const byUser = Object.fromEntries(flags.users.map((user) => [user.userId, user]));
+      expect(byUser[faker.id]).toMatchObject({ mockLocation: 1, offBus: 1, saidOnBus: 1 });
+      expect(byUser[faker.id]?.trustScore).toBeCloseTo(0.2);
+      expect(byUser[lost.id]).toMatchObject({ mockLocation: 0, offBus: 1, saidNotOnBus: 1 });
+    });
+  });
+
+  describe('impact', () => {
+    const early = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
+    const middle = stableId('stop test-mid');
+    const { stopAlerts, tripRiders, trips, tripViews, users } = schema;
+    beforeAll(() => seedRoute(app.db, road, timetable));
+    afterEach(async () => {
+      await app.db.delete(trips);
+    });
+
+    async function person() {
+      const [user] = await app.db
+        .insert(users)
+        .values({ phoneHash: crypto.randomUUID() })
+        .returning({ id: users.id });
+      const id = user!.id;
+      const authorization = `Bearer ${app.jwt.sign({ sub: id, role: 'rider' })}`;
+      const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
+        app.inject({ method, url: `/v1${url}`, payload, headers: { authorization } });
+      return { id, call };
+    }
+    /** Shares the 08:30 for `minutes`, until now. */
+    async function share(rider: Awaited<ReturnType<typeof person>>, minutes: number) {
+      const joined = await rider.call('POST', '/trips/join', {
+        scheduledTripId: early,
+        mode: 'rider',
+      });
+      const { tripId } = joinedTrip.parse(joined.json());
+      await app.db
+        .update(tripRiders)
+        .set({ joinedAt: new Date(Date.now() - minutes * 60_000) })
+        .where(eq(tripRiders.userId, rider.id));
+      return tripId;
+    }
+    const helped = async (userId: string) =>
+      (await app.db.select().from(tripRiders).where(eq(tripRiders.userId, userId)))[0]
+        ?.peopleHelped;
+
+    it('counts the people who watched the bus or waited for it while it was shared', async () => {
+      const sharer = await person();
+      const tripId = await share(sharer, 20);
+      const [watcher, waiter, daily, off, before, gone] = await Promise.all(
+        Array.from({ length: 6 }, person),
+      );
+      const view = (who: typeof sharer) => who.call('POST', `/trips/${tripId}/views`);
+      expect((await view(watcher!)).statusCode).toBe(204);
+      // Twice in a minute is one view, and twice one person is still one.
+      expect((await view(watcher!)).statusCode).toBe(204);
+      await view(sharer);
+      const today = weekday(Date.now());
+      await app.db.insert(stopAlerts).values([
+        { userId: waiter!.id, tripId, stopId: middle, minutesBefore: 5 },
+        { userId: watcher!.id, tripId, stopId: middle, minutesBefore: 5 },
+        {
+          userId: daily!.id,
+          scheduledTripId: early,
+          stopId: middle,
+          minutesBefore: 5,
+          daysOfWeek: [today],
+        },
+        // Switched off, or not for today.
+        {
+          userId: off!.id,
+          scheduledTripId: early,
+          stopId: middle,
+          minutesBefore: 5,
+          enabled: false,
+        },
+        {
+          userId: gone!.id,
+          scheduledTripId: early,
+          stopId: middle,
+          minutesBefore: 5,
+          daysOfWeek: [(today % 7) + 1],
+        },
+      ]);
+      // Before the rider shared it.
+      await app.db
+        .insert(tripViews)
+        .values({ tripId, userId: before!.id, viewedAt: new Date(Date.now() - 60 * 60_000) });
+      expect(await app.db.$count(tripViews, eq(tripViews.tripId, tripId))).toBe(3);
+
+      expect(await helped(sharer.id)).toBeNull();
+      expect((await sharer.call('POST', `/trips/${tripId}/leave`)).statusCode).toBe(204);
+      expect(await helped(sharer.id)).toBe(3);
+    });
+
+    it('answers trips shared, people helped, streak and badges', async () => {
+      const sharer = await person();
+      const viewer = await person();
+      const tripId = await share(sharer, 30);
+      await viewer.call('POST', `/trips/${tripId}/views`);
+      // Ended another way than leaving, as by a report: GET /me/impact counts the people then.
+      await app.db
+        .update(tripRiders)
+        .set({ leftAt: new Date() })
+        .where(eq(tripRiders.tripId, tripId));
+
+      const answer = impact.strict().parse((await sharer.call('GET', '/me/impact')).json());
+      expect(answer).toEqual({
+        peopleHelped: 1,
+        tripsShared: 1,
+        streakDays: 1,
+        sharedDates: [dateOf(Date.now() - 30 * 60_000)],
+        badges: expect.arrayContaining(['first_ride']),
+        lastTrip: {
+          tripId,
+          routeId: expect.any(String),
+          direction: 'outbound',
+          peopleHelped: 1,
+          newBadges: expect.arrayContaining(['first_ride']),
+        },
+      });
+    });
+
+    it('leaves out a ride too short to be a trip', async () => {
+      const sharer = await person();
+      const tripId = await share(sharer, 1);
+      await sharer.call('POST', `/trips/${tripId}/leave`);
+      const answer = impact.parse((await sharer.call('GET', '/me/impact')).json());
+      expect(answer).toMatchObject({ tripsShared: 0, badges: [], lastTrip: null });
+    });
+
+    it('takes views of live trips alone, from signed-in people', async () => {
+      const sharer = await person();
+      const tripId = await share(sharer, 5);
+      expect(
+        (await app.inject({ method: 'POST', url: `/v1/trips/${tripId}/views` })).statusCode,
+      ).toBe(401);
+      const viewer = await person();
+      const missing = await viewer.call('POST', `/trips/${crypto.randomUUID()}/views`);
+      expect(missing.statusCode).toBe(404);
+      await app.db.update(trips).set({ status: 'completed' }).where(eq(trips.id, tripId));
+      expect((await viewer.call('POST', `/trips/${tripId}/views`)).statusCode).toBe(204);
+      expect(await app.db.$count(tripViews, eq(tripViews.tripId, tripId))).toBe(0);
     });
   });
 

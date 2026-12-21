@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "tsx --env-file=.env seed/index.ts"
+    "seed": "tsx --env-file=.env seed/index.ts",
+    "make-admin": "tsx --env-file=.env scripts/makeAdmin.ts"
   },
   "dependencies": {
     "@devbus/db": "workspace:*",
@@ -19,6 +20,7 @@
     "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.3.0",
     "@socket.io/redis-adapter": "^8.3.0",
+    "@socket.io/redis-emitter": "^5.1.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
     "fastify-plugin": "^6.0.1",

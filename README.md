@@ -127,6 +127,32 @@ The worker sends through Expo's push service, which needs no key unless the proj
 access token: then set `EXPO_ACCESS_TOKEN` in `apps/workers/.env`. To try one, set an alert on a live
 bus, close the app, and replay a trip.
 
+### Trying out conductor mode
+
+A conductor verifies with a 4-digit PIN from their depot, which an admin makes. Sign in once with
+the phone number that should be the admin, then:
+
+```sh
+pnpm --filter @devbus/api make-admin 9876543210
+```
+
+Its next access token says "admin" (sign in again, or wait 15 minutes). With that token:
+
+```sh
+curl -X POST http://localhost:3000/v1/admin/conductor-pins -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" -d '{"depot":"Hamirpur depot"}'
+```
+
+The answer has the PIN, shown only this once. In the app, open Me → Conductor mode, enter it and pick the
+route. On duty, the phone shares each departure of that route from its first stop to its last; it has
+to be at the first stop when the bus leaves.
+
+### Flagged riders
+
+Riders who send points from a mock-location app, or whose phone stays far from the bus they share,
+are flagged and trusted less. An admin (see above) sees them at http://localhost:3000/admin: sign in
+with the admin's phone number and the code, as in the app.
+
 ### Your own road
 
 Every `apps/api/seed/<name>.geojson` is a road, with its timetable in `<name>.timetable.json`. The five

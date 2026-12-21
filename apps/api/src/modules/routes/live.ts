@@ -11,6 +11,7 @@ import {
   passedKey,
   timetableAt,
   toPosition,
+  type Fullness,
   type LiveBus,
 } from '@devbus/shared';
 import { sql } from 'drizzle-orm';
@@ -24,7 +25,12 @@ export type LiveTrip = LiveBus & {
   planned: (along: number) => number;
 };
 
-/** The live buses of some routes, as the location worker last saw them. */
+/** How long a crowded report says how full a bus is: people get on and off. */
+const CROWDED_FOR = '45 minutes';
+/** How long a bus shows that it broke down, unless the trip ends first. */
+const BREAKDOWN_FOR = '60 minutes';
+
+/** The live buses of some routes, as the location worker last saw them, with what riders told. */
 export async function readLiveBuses(db: Db, redis: Redis, routeIds: string[]): Promise<LiveTrip[]> {
   const onMaps = await Promise.all(routeIds.map((id) => redis.zrange(liveKey(id), 0, -1)));
   const tripIds = onMaps.flat();
@@ -37,13 +43,27 @@ export async function readLiveBuses(db: Db, redis: Redis, routeIds: string[]): P
       serviceDate: string;
       departTime: string;
       firstStopM: number;
+      fullness: Fullness | null;
+      breakdown: boolean;
     }>(sql`
       select
         t.id,
         t.scheduled_trip_id as "scheduledTripId",
         t.service_date::text as "serviceDate",
         s.depart_time::text as "departTime",
-        case s.direction when 'outbound' then ends.first else ends.last end as "firstStopM"
+        case s.direction when 'outbound' then ends.first else ends.last end as "firstStopM",
+        (
+          select fullness from reports
+          where trip_id = t.id and type = 'crowded'
+            and created_at > now() - ${CROWDED_FOR}::interval
+          order by created_at desc
+          limit 1
+        ) as "fullness",
+        exists (
+          select from reports
+          where trip_id = t.id and type = 'breakdown'
+            and created_at > now() - ${BREAKDOWN_FOR}::interval
+        ) as "breakdown"
       from trips t
       join scheduled_trips s on s.id = t.scheduled_trip_id
       cross join lateral (
@@ -57,15 +77,15 @@ export async function readLiveBuses(db: Db, redis: Redis, routeIds: string[]): P
   return buses.flatMap((bus) => {
     const run = runs.find(({ id }) => id === bus?.position.tripId);
     if (!bus || !run) return [];
-    const { scheduledTripId, serviceDate, departTime, firstStopM } = run;
+    const { scheduledTripId, serviceDate, departTime, firstStopM, fullness, breakdown } = run;
     const day = dayOf(serviceDate);
     return [
       {
         ...bus,
         scheduledTripId,
         serviceDate,
-        // Later: how full it is, from the reports.
-        fullness: null,
+        fullness,
+        breakdown,
         planned: (along: number) => timetableAt(day, departTime, Math.abs(along - firstStopM)),
       },
     ];

@@ -1,4 +1,4 @@
 {
   "extends": "../../packages/config/tsconfig.node.json",
-  "include": ["src", "seed", "tsup.config.ts"]
+  "include": ["src", "seed", "scripts", "tsup.config.ts"]
 }
