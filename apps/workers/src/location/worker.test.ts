@@ -22,6 +22,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { roadFile, timetableFile } from '../../../api/seed/files';
 import { seedRoute, stableId } from '../../../api/seed/seedRoute';
+import { checkBus } from '../alerts/check';
+import type { Push } from '../alerts/push';
 import { cleanPoints } from '../cleanup';
 import { learnIfDue } from '../eta';
 import { createHistory } from '../eta/history';
@@ -32,8 +34,17 @@ import { matchPoints, placeOnRoad, stopsOf } from './match';
 import { endSilentTrips, processEntries, type Context, type Entry } from './process';
 import type { Update } from './publisher';
 
-const { etaAccuracy, etaPredictions, locationPoints, stopPasses, tripRiders, trips, users } =
-  schema;
+const {
+  devices,
+  etaAccuracy,
+  etaPredictions,
+  locationPoints,
+  stopAlerts,
+  stopPasses,
+  tripRiders,
+  trips,
+  users,
+} = schema;
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? '';
 const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? '';
@@ -288,6 +299,83 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       const good = recording.filter(({ expect: expected }) => expected === 'ok');
       const kept = await context.db.$count(locationPoints);
       expect(kept).toBe(good.length);
+    },
+  );
+
+  it(
+    'rings a 5-minute alert 4 to 6 minutes before the bus reaches each stop, and scores every ETA',
+    { timeout: 60_000 },
+    async () => {
+      const tripId = await newTrip();
+      const riders = { anil: await newRider(tripId), meera: await newRider(tripId) };
+      const stops = (await stopsOf(context.db, [routeId])).get(routeId)!;
+      // A waiting rider with a phone at every stop.
+      for (const { stopId } of stops) {
+        const [waiting] = await context.db
+          .insert(users)
+          .values({ phoneHash: randomUUID() })
+          .returning({ id: users.id });
+        const userId = waiting!.id;
+        await context.db
+          .insert(devices)
+          .values({ userId, pushToken: `ExponentPushToken[${stopId}]`, platform: 'android' });
+        await context.db.insert(stopAlerts).values({ userId, tripId, stopId, minutesBefore: 5 });
+      }
+      /** When each stop's alert rang, by stop. */
+      const rang = new Map<string, number>();
+      let now = START;
+      const alerts = {
+        ...context,
+        send: async (pushes: Push[]) => {
+          for (const { data } of pushes) if (data.kind === 'trip') rang.set(data.stopId, now);
+          return [];
+        },
+      };
+
+      let firstEta: number | undefined;
+      for (const [sentAt, samples] of Map.groupBy(recording, (sample) => sample.sentAt)) {
+        now = START + sentAt * SECOND;
+        told = [];
+        const entries = samples.map((sample, n) =>
+          entry(point(tripId, riders[sample.rider], sample), now, n),
+        );
+        await processEntries(context, entries, now);
+        for (const { now: bus } of told) {
+          if (!bus) continue;
+          firstEta ??= now;
+          const { etas, delayS, position } = bus;
+          await checkBus(alerts, { tripId, routeId, etas, delayS, trusted: position.trusted }, now);
+        }
+      }
+
+      const passes = await context.db
+        .select()
+        .from(stopPasses)
+        .where(eq(stopPasses.tripId, tripId));
+      // A stop the bus reached within 6 minutes of being seen rings at once, as it should.
+      const fair = passes.filter(({ passedAt }) => passedAt.getTime() - firstEta! > 6 * MINUTE);
+      // The bus starts at the first stop, and reaches the other five.
+      expect(fair).toHaveLength(5);
+      const early = fair.map(({ stopId, passedAt }) => {
+        const at = rang.get(stopId);
+        return at === undefined ? NaN : (passedAt.getTime() - at) / MINUTE;
+      });
+      for (const minutes of early) {
+        expect(minutes).toBeGreaterThanOrEqual(4);
+        expect(minutes).toBeLessThanOrEqual(6);
+      }
+      // Each stop rang once, before the bus came.
+      expect(rang.size).toBe(passes.length);
+
+      // Every stop the bus went by scored its ETAs, live and scheduled.
+      const scored = await context.db.select().from(etaAccuracy);
+      for (const { stopId } of passes) {
+        const kinds = new Set(
+          scored.filter((row) => row.stopId === stopId).map((row) => row.confidence),
+        );
+        expect(kinds).toContain('scheduled');
+        expect(kinds.has('high') || kinds.has('low')).toBe(true);
+      }
     },
   );
 
