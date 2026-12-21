@@ -5,10 +5,10 @@ Live buses for hill routes, powered by the people riding them.
 A rider or conductor shares their location, and everyone waiting further up the road sees the bus
 move, gets an arrival time, and can be alerted before it reaches their stop.
 
-> Early development. Sign-in, routes, stops and timetables come from the API, and "I'm on this bus"
-> sends real GPS points to it, which a worker turns into one position for each bus. Those positions do
-> not reach the phones yet, so the buses on the map are still made up by the app. Bus alerts ring as
-> local notifications.
+> Early development. Sign-in, routes, stops, timetables and live buses come from the API. "I'm on this
+> bus" sends real GPS points to it, a worker turns them into one position for each bus, and every
+> waiting phone sees that bus move. Arrival times are a first estimate from the distance left. Bus
+> alerts ring as local notifications.
 
 <!-- TODO: demo GIF of the live map. -->
 
@@ -94,11 +94,12 @@ choose "Replay a trip", or run:
 adb shell am start -a android.intent.action.VIEW -d devbus://dev/replay
 ```
 
-It plays a GPX file, or a sample trip to Una, through the same filter, queue and upload, at up to 60
-times the speed, and can pretend there is no network.
+It plays a GPX file, or a sample trip to Una, through the same filter, queue and upload, and can
+pretend there is no network. At 1× the bus shows on the map of every phone within about 15 seconds. The
+higher speeds only try out the upload: their points have times from the past, so no bus shows.
 
-While it plays, the worker keeps the bus in Redis. Points have to be on the road of the trip, so sharing
-from your desk never puts a bus on the map:
+Points have to be on the road of the trip, so sharing from your desk never puts a bus on the map either.
+To see what the worker knows about a bus:
 
 ```sh
 docker exec devbus-redis-1 redis-cli --scan --pattern 'bus:*'

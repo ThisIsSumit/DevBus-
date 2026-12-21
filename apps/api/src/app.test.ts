@@ -100,8 +100,11 @@ describe('errors', () => {
   });
 
   it('says which endpoints are not built, and which do not exist', async () => {
-    const live = `/v1/routes/${tripId}/live`;
-    expect(await failing(live)).toMatchObject({ status: 501, code: 'not_built' });
+    const impact = {
+      url: '/v1/me/impact',
+      headers: { authorization: `Bearer ${app.jwt.sign({ sub: 'user-1', role: 'rider' })}` },
+    };
+    expect(await failing(impact)).toMatchObject({ status: 501, code: 'not_built' });
     expect(await failing('/v1/nothing')).toMatchObject({ status: 404, code: 'not_found' });
   });
 

@@ -34,8 +34,8 @@ type Run = {
 };
 
 /**
- * Drives the mock buses along the routes of `transit` and reports them the way the server will: positions
- * and arrival times every 3 s, and a status change when a trip ends or begins.
+ * For tests. Drives made-up buses along the routes of `transit` and reports them the way the server
+ * does: positions and arrival times every 3 s, and a status change when a trip ends or begins.
  */
 export class MockLiveService implements LiveService {
   private runs: Run[] = [];
@@ -118,10 +118,17 @@ export class MockLiveService implements LiveService {
       const tripId = live?.position.tripId;
       this.tripIds.set(run, tripId);
       if (before && before !== tripId) {
-        this.emit(everyRoom, 'trip.status', { tripId: before, status: 'completed' });
+        this.emit(everyRoom, 'trip.status', {
+          tripId: before,
+          routeId: run.route.id,
+          status: 'completed',
+        });
       }
       if (!live || !tripId) continue;
-      if (before !== tripId) this.emit(everyRoom, 'trip.status', { tripId, status: live.status });
+      if (before !== tripId) {
+        const routeId = run.route.id;
+        this.emit(everyRoom, 'trip.status', { tripId, routeId, status: live.status });
+      }
 
       // A stop stops hearing about a bus once the bus has gone past it.
       const rooms = [routeRoom(run.route.id), ...Object.keys(live.etas).map(stopRoom)];

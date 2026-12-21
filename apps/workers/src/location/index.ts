@@ -1,9 +1,10 @@
 import { POINTS_STREAM } from '@devbus/shared';
 import type { Redis } from 'ioredis';
 
-import type { Context, Worker } from '../worker';
+import type { Worker } from '../worker';
 
-import { endSilentTrips, GROUP, processEntries, type Entry } from './process';
+import { endSilentTrips, GROUP, processEntries, type Context, type Entry } from './process';
+import { createPublisher } from './publisher';
 
 /** Always the same name, so after a crash the worker finds the points it had not finished. */
 const CONSUMER = 'worker';
@@ -15,7 +16,7 @@ const LONGEST_PAUSE_MS = 30_000;
 
 /**
  * Reads the `points` stream, snaps points to the route, drops outliers and merges riders into one
- * position per bus. Run only one: the points of a trip have to be handled in order.
+ * position per bus, which it publishes to the phones. Run only one: the points of a trip have to be handled in order.
  */
 export const locationWorker: Worker = {
   name: 'location',
@@ -25,11 +26,13 @@ export const locationWorker: Worker = {
     const reader = context.redis.duplicate();
     reader.on('error', (error) => context.log.error(error, 'Redis'));
     const stopping = new AbortController();
-    const done = run(context, reader, stopping.signal);
+    const publisher = createPublisher(context.redis, context.log);
+    const done = run({ ...context, publisher }, reader, stopping.signal);
     return async () => {
       stopping.abort();
       reader.disconnect();
       await done;
+      await publisher.stop();
     };
   },
 };

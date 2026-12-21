@@ -1,6 +1,8 @@
 import { createContext, use } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 
+import { durations } from '../../theme/motion';
+
 /** Metres covered by one point of the screen at zoom 0, on the equator. */
 const EQUATOR_M = 156_543.034;
 const DEGREE_M = 111_320;
@@ -11,6 +13,17 @@ export const scaleAtZoom = (zoom: number, lat: number) => (EQUATOR_M * cosine(la
 /** From the degrees the map shows across its whole width. */
 export const scaleAcross = (longitudeDelta: number, lat: number, width: number) =>
   (longitudeDelta * DEGREE_M * cosine(lat)) / width;
+
+/** Riders' phones send their points every 15 s. */
+const LONGEST_GLIDE = 15_000;
+const MINUTE = 60_000;
+
+/**
+ * How long a bus glides to its next place: as long as it drove, so it does not stop between two
+ * updates. After a long silence it catches up quickly.
+ */
+export const glideFor = (droveMs: number) =>
+  droveMs > MINUTE ? durations.glide : Math.min(Math.max(droveMs, durations.glide), LONGEST_GLIDE);
 
 type MapMotion = {
   /** Metres covered by one point of the screen. */

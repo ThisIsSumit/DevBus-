@@ -7,7 +7,9 @@ import {
   busKey,
   busState,
   LOW_CONFIDENCE,
+  etaKey,
   liveKey,
+  passedKey,
   POINTS_STREAM,
   type Direction,
   type StreamPoint,
@@ -20,12 +22,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { roadFile, timetableFile } from '../../../api/seed/files';
 import { seedRoute, stableId } from '../../../api/seed/seedRoute';
 import { cleanPoints } from '../cleanup';
-import type { Context } from '../worker';
 
 import { locationWorker } from './index';
 import type { Sample } from './fixtures/simulate';
-import { matchPoints, placeOnRoad } from './match';
-import { endSilentTrips, processEntries, type Entry } from './process';
+import { matchPoints, placeOnRoad, stopsOf } from './match';
+import { endSilentTrips, processEntries, type Context, type Entry } from './process';
+import type { Update } from './publisher';
 
 const { locationPoints, tripRiders, trips, users } = schema;
 
@@ -59,6 +61,8 @@ async function ownDatabases() {
 
 describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redis', () => {
   let context: Context;
+  /** What phones were told. */
+  let told: Update[] = [];
   let close: () => Promise<void>;
   beforeAll(async () => {
     const { databaseUrl, redisUrl } = await ownDatabases();
@@ -67,11 +71,17 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     const database = createDb(databaseUrl);
     close = database.close;
     const redis = new Redis(redisUrl);
-    context = { db: database.db, redis, log: pino({ level: 'silent' }) };
+    context = {
+      db: database.db,
+      redis,
+      log: pino({ level: 'silent' }),
+      publisher: { update: (update) => void told.push(update), stop: async () => undefined },
+    };
     await context.db.delete(trips);
     await seedRoute(context.db, road, timetable);
   });
   beforeEach(async () => {
+    told = [];
     await context.redis.flushdb();
     await context.db.delete(trips);
     await context.db.delete(locationPoints);
@@ -141,6 +151,9 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
   };
   const tripOf = async (tripId: string) =>
     (await context.db.select().from(trips).where(eq(trips.id, tripId)))[0]!;
+  /** "live", "completed", or "position" for an update that only moves the bus. */
+  const toldOf = () =>
+    told.map(({ status, now }) => `${status ?? ''}${now ? ' position' : ''}`.trim());
   const onMap = () => context.redis.zrange(liveKey(routeId), 0, -1);
 
   it('finds the place of every recorded point on the road', async () => {
@@ -246,6 +259,14 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       expect(await busOf(tripId)).toBeUndefined();
       expect(await onMap()).toEqual([]);
       expect(await context.redis.keys('*')).toEqual([]);
+
+      // Phones heard of the trip once, then of its places, and of its end.
+      const heard = toldOf();
+      expect(heard[0]).toBe('live position');
+      expect(heard.at(-1)).toBe('completed');
+      expect(new Set(heard.slice(1, -1))).toEqual(new Set(['position']));
+      const stopsLeft = told.flatMap(({ now }) => (now ? [Object.keys(now.etas).length] : []));
+      expect(stopsLeft).toEqual([...stopsLeft].sort((a, b) => b - a));
       const open = sql`${tripRiders.leftAt} is null and ${tripRiders.tripId} = ${tripId}`;
       expect(await context.db.$count(tripRiders, open)).toBe(0);
 
@@ -266,6 +287,9 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     expect(alone).toMatchObject({ route_id: routeId, direction: 'outbound', sharers: 1 });
     expect(alone?.confidence).toBeLessThan(LOW_CONFIDENCE);
     expect(await onMap()).toEqual([tripId]);
+    expect(told).toMatchObject([
+      { tripId, routeId, status: 'live', now: { position: { distanceAlong: 1000, sharers: 1 } } },
+    ]);
 
     await send(await onRoad(tripId, b, 5, 1050));
     const both = await busOf(tripId);
@@ -306,6 +330,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     });
     expect(await busOf(tripId)).toBeUndefined();
     expect(await onMap()).toEqual([]);
+    expect(toldOf()).toEqual(['live position', 'completed']);
 
     await send(await onRoad(tripId, userId, 15 * 60, 9000));
     expect(await tripOf(tripId)).toMatchObject({
@@ -315,6 +340,43 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       endReason: null,
     });
     expect(await onMap()).toEqual([tripId]);
+  });
+
+  it('keeps the time at each stop: predicted ahead, and real behind', async () => {
+    const tripId = await newTrip();
+    const userId = await newRider(tripId);
+    const stops = (await stopsOf(context.db, [routeId])).get(routeId)!;
+    const [first, second, ...rest] = stops.sort((a, b) => a.along - b.along);
+    const timesIn = async (key: (id: string) => string) => context.redis.hgetall(key(tripId));
+    const ids = (list: typeof stops) => list.map(({ stopId }) => stopId).sort();
+
+    await send(await onRoad(tripId, userId, 0, second!.along - 200));
+    expect(Object.keys(await timesIn(etaKey)).sort()).toEqual(ids([second!, ...rest]));
+    // Nobody was sharing when it went by the first stop.
+    expect(await timesIn(passedKey)).not.toHaveProperty(first!.stopId);
+
+    await send(await onRoad(tripId, userId, 40, second!.along + 200));
+    expect(Object.keys(await timesIn(etaKey)).sort()).toEqual(ids(rest));
+    const passed = await timesIn(passedKey);
+    expect(Object.keys(passed)).toEqual([second!.stopId]);
+    expect((Date.parse(passed[second!.stopId]!) - START) / SECOND).toBeCloseTo(20, 0);
+  });
+
+  it('tells phones of a new bus, though its first batch failed halfway', async () => {
+    const tripId = await newTrip();
+    const userId = await newRider(tripId);
+    const first = await onRoad(tripId, userId, 0, 1000);
+    // PostgreSQL has saved it, then Redis is gone.
+    const broken = vi.spyOn(context.redis, 'multi').mockImplementationOnce(() => {
+      throw new Error('Connection is closed');
+    });
+    await expect(send(first)).rejects.toThrow('Connection is closed');
+    broken.mockRestore();
+    expect(await tripOf(tripId)).toMatchObject({ status: 'live' });
+    expect(told).toEqual([]);
+
+    await send(first);
+    expect(toldOf()).toEqual(['live position']);
   });
 
   it('does not end a trip because someone waits at the last stop', async () => {

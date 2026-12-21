@@ -1,6 +1,8 @@
-import type { Db } from '@devbus/db';
+import { schema, type Db } from '@devbus/db';
 import type { Direction, StreamPoint, TripStatus } from '@devbus/shared';
-import { sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
+
+import type { RouteStop } from '../eta/predict';
 
 import type { Placed } from './riders';
 
@@ -82,6 +84,21 @@ export async function matchPoints(db: Db, received: Received[]): Promise<Matched
       speed: point.speed,
     };
   });
+}
+
+/** The stops of some routes, by route id. */
+export async function stopsOf(db: Db, routeIds: string[]): Promise<Map<string, RouteStop[]>> {
+  if (routeIds.length === 0) return new Map();
+  const { routeStops } = schema;
+  const rows = await db
+    .select({
+      routeId: routeStops.routeId,
+      stopId: routeStops.stopId,
+      along: routeStops.distanceAlongM,
+    })
+    .from(routeStops)
+    .where(inArray(routeStops.routeId, routeIds));
+  return Map.groupBy(rows, ({ routeId }) => routeId);
 }
 
 export type OnRoad = { routeId: string; direction: Direction; along: number };

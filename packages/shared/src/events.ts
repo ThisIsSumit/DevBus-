@@ -45,6 +45,8 @@ export type Fullness = z.infer<typeof fullness>;
 
 export const tripStatusChange = z.object({
   tripId,
+  /** So a phone that follows several routes knows which list a new bus is missing from. */
+  routeId: z.string().min(1),
   status: z.enum(['live', 'delayed', 'completed', 'cancelled']),
 });
 export type TripStatusChange = z.infer<typeof tripStatusChange>;

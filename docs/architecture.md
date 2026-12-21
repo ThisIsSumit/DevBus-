@@ -10,12 +10,12 @@ The API only validates and enqueues; the location worker does the heavy geo work
  
 A rider’s GPS point reaches every waiting phone in about 2–5 seconds on a good network, through six steps:
 
-1. **Capture (phone).** A foreground service asks for a position every 20 seconds and keeps it as a point when the bus has moved about 50 m, or once a minute while it stands still, with accuracy, speed, heading and battery level. Points with accuracy worse than 50 m are dropped on the phone.
+1. **Capture (phone).** A foreground service asks for a position every 20 seconds and keeps it as a point when the bus has moved about 50 m, or every 40 seconds while it stands still, with accuracy, speed, heading and battery level. Points with accuracy worse than 50 m are dropped on the phone.
 2. **Queue (phone).** Points go into a local SQLite queue. A sender uploads them in batches of up to 20 every 15 seconds. Without a network it waits longer after each try, up to 5 minutes, and tries at once when the app is opened. Points older than a day are dropped.
 3. **Ingest (API).** `POST /v1/trips/{tripId}/points` checks the rider’s token and the trip (which need not be live yet: its first point makes it so), rejects duplicates by `(rider, recordedAt)`, and publishes each point to a Redis Stream `points`. The API stays thin and fast.
 4. **Process (worker).** The location worker reads the stream, map-matches each point to the route’s shape, filters outliers, merges riders on the same bus into one position, and updates the live state in Redis (`bus:{tripId}`) and the hot index (`GEOADD live:{routeId}`).
-5. **Predict (worker).** The ETA worker recomputes arrival times for the stops ahead of that bus and stores them in `eta:{tripId}`.
-6. **Broadcast (realtime).** Updates go out on a WebSocket channel per route (`route:{routeId}`) at most once every 3 seconds per bus. Waiting phones animate the bus marker smoothly between updates.
+5. **Predict (worker).** The ETA worker recomputes arrival times for the stops ahead of that bus and stores them in `eta:{tripId}`. Until it is built, the location worker does this with one usual speed for hill roads, 35 km/h, as the timetable does.
+6. **Broadcast (realtime).** Updates go out on a WebSocket channel per route (`route:{routeId}`) at most once every 3 seconds per bus: the first at once, then the newest when the 3 seconds are over. The worker publishes them with the Socket.IO Redis emitter, and the Redis adapter of every API server passes them on to its own phones. Waiting phones animate the bus marker smoothly between updates. After 60 seconds without one the marker fades and says when the bus was last seen.
 
 Raw points are also written to PostgreSQL in batches for ETA learning, then deleted after 30 days. Points that are off the road are not saved at all, so nobody’s walk home is kept; only anonymous segment timings are kept.
 
@@ -46,7 +46,8 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 - `bus:{tripId}`: hash with route\_id, direction, lat, lng, distance\_along\_m, speed, heading, updated\_at, sharers, confidence.
 - `riders:{tripId}`: where each rider last was. Deleted with the trip.
 - `live:{routeId}`: GEO set of live buses for map queries.
-- `eta:{tripId}`: hash of stop\_id → predicted arrival time.
+- `eta:{tripId}`: hash of stop\_id → predicted arrival time, for the stops ahead.
+- `passed:{tripId}`: hash of stop\_id → when the bus went by, for the stops behind it.
 - `points`: Redis Stream feeding the location worker, which deletes each point once it is handled.
 
 **REST API (v1)**
@@ -69,10 +70,12 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 
 **Real-time events (WebSocket, Socket.IO)**
 
-- Client subscribes to `route:{routeId}` or `stop:{stopId}`.
+- Client sends `subscribe` and `unsubscribe` with `route:{routeId}` or `stop:{stopId}`. No sign-in is needed, as for GET /routes/{id}/live. WebSocket only, so servers behind a load balancer need no sticky sessions.
+- After every (re)connect a phone joins its rooms again and asks GET /routes/{id}/live for what it missed. It disconnects in the background.
+- A stop hears of a bus until the bus has gone past it, and of every change of status on its routes.
 - `bus.position` — tripId, lat, lng, heading, distanceAlong, confidence, updatedAt.
 - `bus.eta` — tripId, stop ETAs.
-- `trip.status` — live, delayed, completed, cancelled.
+- `trip.status` — tripId, routeId, status (live, delayed, completed, cancelled). Sent when a bus appears on the map or leaves it.
 - `trip.report` — crowded or breakdown flags from riders.
 
 ## LLD: core algorithms

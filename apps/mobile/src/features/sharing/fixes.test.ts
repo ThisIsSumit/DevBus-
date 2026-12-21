@@ -61,13 +61,12 @@ describe('which fixes become points', () => {
 
   it('saves one every 50 m', () => {
     const fixes = [0, 30, 60, 90, 120].map((metres, n) => fix(n * 20 * SECOND, metres));
-    // 0 m, 60 m and 120 m: also within the minute after which a still bus reports itself.
     expect(drive(fixes).saved).toEqual([0, 40 * SECOND, 80 * SECOND]);
   });
 
-  it('saves one a minute while the bus stands still', () => {
+  it('saves every second one while the bus stands still', () => {
     const fixes = Array.from({ length: 10 }, (_, n) => fix(n * 20 * SECOND, n % 2));
-    expect(drive(fixes).saved).toEqual([0, 60 * SECOND, 120 * SECOND, 180 * SECOND]);
+    expect(drive(fixes).saved).toEqual([0, 40, 80, 120, 160].map((at) => at * SECOND));
   });
 
   it('ignores a fix that comes twice or too late', () => {

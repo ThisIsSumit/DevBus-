@@ -33,7 +33,7 @@ export function ReplayScreen() {
   const router = useRouter();
   const { data: routes = NO_ROUTES } = useRoutes();
   const [file, setFile] = useState<Recording>();
-  const [speed, setSpeed] = useState(10);
+  const [speed, setSpeed] = useState(1);
   const [chosenDrop, setChosenDrop] = useState<string>();
   const [offline, setOfflineShown] = useState(isOffline);
   const [problem, setProblem] = useState<string>();
@@ -130,6 +130,12 @@ export function ReplayScreen() {
             />
           ))}
         </View>
+        {speed > 1 ? (
+          <Text style={styles.note}>
+            Only for trying out the upload. To keep the bus below 90 km/h its points get times from
+            the past, so the bus does not show on the map.
+          </Text>
+        ) : null}
       </Section>
 
       <View style={styles.row}>

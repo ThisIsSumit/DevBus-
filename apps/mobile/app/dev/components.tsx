@@ -52,12 +52,12 @@ const noop = () => undefined;
 
 /** As if an alert for 5 minutes before went off right now, for a bus on its way to your stop. */
 async function demoArrival() {
-  const buses = await liveService.getLiveBuses(UNA_ROUTE_ID);
+  const buses = await liveService.getLiveBuses(UNA_ROUTE_ID).catch(() => []);
   const bus = buses.find(({ etas }) => etas[YOUR_STOP_ID]) ?? buses[0];
-  if (!bus) return;
   showArrival({
-    tripId: bus.position.tripId,
-    routeId: bus.routeId,
+    // Without a live bus the dialog shows as well, only without its chips.
+    tripId: bus?.position.tripId ?? 'demo',
+    routeId: UNA_ROUTE_ID,
     stopId: YOUR_STOP_ID,
     minutesBefore: 5,
     tellIfLate: true,

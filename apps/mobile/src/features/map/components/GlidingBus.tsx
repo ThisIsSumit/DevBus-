@@ -1,5 +1,6 @@
 import type { LiveBus, Route } from '@devbus/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { Circle, Marker } from 'react-native-maps';
 import Animated, {
@@ -13,18 +14,24 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { PULSE_GROWTH, PULSE_LINE, PULSE_OPACITY } from '@/components/motion';
-import { BusMarker, busRingColor } from '@/components/ui';
+import { BusMarker, busRingColor, StopLabel } from '@/components/ui';
 import { isLowConfidence } from '@/features/tracking/arrivals';
+import { minutesSilent } from '@/features/tracking/silence';
+import { useNow } from '@/hooks/useNow';
 import { measure } from '@/lib/geo';
 import { timings } from '@/theme/motion';
-import { minTouchTarget } from '@/theme/tokens';
+import { minTouchTarget, space } from '@/theme/tokens';
 
-import { useMapMotion } from '../mapMotion';
+import { glideFor, useMapMotion } from '../mapMotion';
 
 const AnimatedMarker = Animated.createAnimatedComponent(Marker);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const CENTER = { x: 0.5, y: 0.5 };
+const BELOW = { x: 0.5, y: 0 };
+/** A bus that has gone silent. */
+const FADED = 0.45;
+const CHECK_SILENCE_MS = 5000;
 const PIXELS = PixelRatio.get();
 /** Android measures the line of a circle in pixels. */
 const LINE_SCALE = Platform.OS === 'android' ? PIXELS : 1;
@@ -48,7 +55,8 @@ type GlidingBusProps = {
 
 /**
  * Between updates the distance along the route glides, not the coordinates, so the bus follows
- * every bend of the road. Use `busKey` as its key.
+ * every bend of the road. After a minute without an update it fades, and says when it was last seen.
+ * Use `busKey` as its key.
  */
 export function GlidingBus({
   bus,
@@ -57,9 +65,13 @@ export function GlidingBus({
   size = 34,
   onPress,
 }: GlidingBusProps) {
+  const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const { scale } = useMapMotion();
-  const { lat, lng, distanceAlong } = bus.position;
+  const { lat, lng, distanceAlong, updatedAt } = bus.position;
+  const silent = minutesSilent(updatedAt, useNow(CHECK_SILENCE_MS));
+  const opacity = useSharedValue(silent > 0 ? FADED : 1);
+  const shownAt = useRef(updatedAt);
   const distance = useSharedValue(distanceAlong);
   // Only where it first appears: from then on the animated props place it.
   const [start] = useState({ latitude: lat, longitude: lng });
@@ -75,8 +87,14 @@ export function GlidingBus({
   );
 
   useEffect(() => {
-    distance.set(withTiming(distanceAlong, timings.glide));
-  }, [distance, distanceAlong]);
+    const duration = glideFor(Date.parse(updatedAt) - Date.parse(shownAt.current));
+    shownAt.current = updatedAt;
+    distance.set(withTiming(distanceAlong, { ...timings.glide, duration }));
+  }, [distance, distanceAlong, updatedAt]);
+
+  useEffect(() => {
+    opacity.set(withTiming(silent > 0 ? FADED : 1, timings.base));
+  }, [opacity, silent]);
 
   // Seen from afar a bus needs seconds to cross a pixel. Moving it on every frame all the same
   // used to keep the phone too busy to scroll smoothly.
@@ -88,7 +106,11 @@ export function GlidingBus({
     latitude: interpolate(shown.get(), track.at, track.lat, 'clamp'),
     longitude: interpolate(shown.get(), track.at, track.lng, 'clamp'),
   }));
-  const animatedProps = useAnimatedProps(() => ({ coordinate: place.get() }));
+  const animatedProps = useAnimatedProps(() => ({
+    coordinate: place.get(),
+    opacity: opacity.get(),
+  }));
+  const seen = t('bus.stale', { n: silent });
 
   const [drawn, setDrawn] = useState(false);
   useEffect(() => {
@@ -98,7 +120,7 @@ export function GlidingBus({
 
   return (
     <>
-      {reduceMotion ? null : (
+      {reduceMotion || silent > 0 ? null : (
         <BusRing start={start} place={place} size={size} color={busRingColor(low)} />
       )}
       <AnimatedMarker
@@ -119,6 +141,21 @@ export function GlidingBus({
           />
         </View>
       </AnimatedMarker>
+      {silent > 0 ? (
+        <Marker
+          // Android keeps the first picture, so each minute needs a new marker.
+          key={seen}
+          coordinate={{ latitude: lat, longitude: lng }}
+          anchor={BELOW}
+          zIndex={3}
+          tappable={false}
+          tracksViewChanges={false}
+        >
+          <View collapsable={false} style={{ paddingTop: size / 2 + space[1] }}>
+            <StopLabel label={seen} />
+          </View>
+        </Marker>
+      ) : null}
     </>
   );
 }

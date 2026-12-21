@@ -1,10 +1,15 @@
-import { appTransit } from '@/mocks/appTransit';
-import { MockLiveService } from '@/mocks/MockLiveService';
-import { mockStart } from '@/mocks/mockStart';
+import { AppState } from 'react-native';
+
+import { createSocket } from '@/lib/socket';
 
 import type { LiveService } from './liveService';
+import { SocketLiveService } from './SocketLiveService';
 
-/** Phase 5: assign the Socket.IO client here. */
-export const liveService: LiveService = new MockLiveService(appTransit, mockStart());
+const service = new SocketLiveService(createSocket);
+// Android can start the app in the background, to go on sharing.
+service.setActive(AppState.currentState !== 'background');
+AppState.addEventListener('change', (state) => service.setActive(state !== 'background'));
+
+export const liveService: LiveService = service;
 
 export type { LiveListener, LiveService } from './liveService';

@@ -8,6 +8,7 @@ import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { headingAt } from '@/features/tracking/arrivals';
+import { minutesSilent } from '@/features/tracking/silence';
 import { useLanguage, type Language } from '@/i18n';
 import { profile } from '@/mocks/profile';
 import { showOnMap, useMapSelection, YOUR_STOP_ID } from '@/stores/mapSelection';
@@ -92,13 +93,13 @@ export function HomeScreen() {
                 : [{ stop, label: nameIn(stop, language), yours: false }]),
             ]}
             routes={lines}
-            buses={buses.map(({ bus, route }) => ({
-              bus,
-              route,
-              label: t('home.busLabel', {
-                title: headingText(headingAt(route, bus.direction, stopId)),
-              }),
-            }))}
+            buses={buses.map(({ bus, route }) => {
+              const title = headingText(headingAt(route, bus.direction, stopId));
+              const n = minutesSilent(bus.position.updatedAt, now);
+              const label =
+                n > 0 ? t('home.silentBus', { title, n }) : t('home.busLabel', { title });
+              return { bus, route, label };
+            })}
             padding={{ top: insets.top + MAP_TOP, bottom: peek }}
             onPressBus={openBus}
             onReady={() => routeId && showOnMap({ stopId, routeId })}

@@ -2,7 +2,7 @@ import type { Rider, Sign } from './riders';
 
 /** Only places from this long before the newest one decide where the bus is. */
 const VOTES_MS = 30_000;
-/** A phone on a bus that stands still reports once a minute, so it is still sharing. */
+/** A phone on a bus that stands still reports every 40 s, or later with a weak signal. */
 const SHARING_MS = 2 * 60_000;
 /** Further from the bus than this, a phone is not on it. */
 const SAME_BUS_M = 300;

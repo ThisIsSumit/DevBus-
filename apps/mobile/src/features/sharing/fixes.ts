@@ -10,8 +10,11 @@ const ARMED_BEYOND_M = 300;
 const ON_ROAD_M = 100;
 
 const SAVE_EVERY_M = 50;
-/** A bus that stands still says so once a minute. Fixes come a little early or late. */
-const SAVE_EVERY_MS = 55_000;
+/**
+ * A bus that stands still says so with every second fix, after about 40 s: waiting phones call it
+ * silent after 60 (see minutesSilent). Fixes come a little early or late.
+ */
+const SAVE_EVERY_MS = 35_000;
 
 /** The same place, though the GPS wanders. */
 const STILL_WITHIN_M = 100;

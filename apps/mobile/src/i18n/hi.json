@@ -44,6 +44,7 @@
     "to": "{{town}} की ओर",
     "through": "{{from}} → {{to}}",
     "busLabel": "बस {{title}}, लाइव",
+    "silentBus": "बस {{title}}, {{n}} मिनट पहले दिखी थी",
     "oneRider": "1 यात्री",
     "riders": "{{n}} यात्री",
     "live": "लाइव · {{riders}} · {{state}}",

@@ -5,14 +5,13 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { PulseRing } from '@/components/motion';
 import { IconButton } from '@/components/ui';
+import { minutesSilent } from '@/features/tracking/silence';
 import { useNow } from '@/hooks/useNow';
 import { typeFor } from '@/theme/hindi';
 import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
 
 const DOT = 7;
 const SECOND = 1000;
-/** A bus reports every few seconds. Silent for this long, it is no longer called live. */
-const STALE_S = 60;
 
 type TripHeaderProps = {
   top: number;
@@ -53,10 +52,9 @@ export function UpdatedChip({ updatedAt }: { updatedAt: string }) {
   const now = useNow(reduceMotion ? 5 * SECOND : SECOND);
   // The phone's clock can be behind the server's.
   const age = Math.max(0, Math.floor((now - Date.parse(updatedAt)) / SECOND));
-  const live = age < STALE_S;
-  const label = live
-    ? t('bus.updated', { n: age })
-    : t('bus.stale', { n: Math.floor(age / STALE_S) });
+  const silent = minutesSilent(updatedAt, now);
+  const live = silent === 0;
+  const label = live ? t('bus.updated', { n: age }) : t('bus.stale', { n: silent });
 
   return (
     <View style={styles.chip}>

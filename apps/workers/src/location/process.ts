@@ -1,15 +1,28 @@
 import { schema } from '@devbus/db';
-import { busKey, liveKey, POINTS_STREAM, streamPoint, type BusState } from '@devbus/shared';
-import type { ChainableCommander } from 'ioredis';
+import {
+  busKey,
+  etaKey,
+  liveKey,
+  passedKey,
+  POINTS_STREAM,
+  streamPoint,
+  toPosition,
+  type BusState,
+} from '@devbus/shared';
+import type { ChainableCommander, Redis } from 'ioredis';
 
-import type { Context } from '../worker';
+import { passedBetween, predict } from '../eta/predict';
+import type { Context as WorkerContext } from '../worker';
 
-import { matchPoints, placeOnRoad, type Matched, type Received, type Trip } from './match';
+import { matchPoints, placeOnRoad, stopsOf, type Matched, type Received, type Trip } from './match';
 import { merge, type Bus } from './merge';
+import type { Publisher } from './publisher';
 import { follow, type Rider, type Sign, type Verdict } from './riders';
 import { arrive, endSilent, findSilent, goLive, SILENT_MS } from './trips';
 
 export const GROUP = 'location';
+
+export type Context = WorkerContext & { publisher: Publisher };
 
 /** What Redis returns: the id, which starts with the time it was added, and names with values. */
 export type Entry = [id: string, fields: string[] | null];
@@ -32,9 +45,13 @@ const ARMED_BEYOND_M = 300;
 
 /**
  * Turns a batch of points into bus positions. First PostgreSQL, then Redis together with the
- * acknowledgement, so a batch that fails halfway can simply be done again.
+ * acknowledgement, so a batch that fails halfway can simply be done again. Phones hear of it last.
  */
-export async function processEntries({ db, redis, log }: Context, entries: Entry[], now: number) {
+export async function processEntries(
+  { db, redis, log, publisher }: Context,
+  entries: Entry[],
+  now: number,
+) {
   const matched = await matchPoints(db, readPoints(entries, log));
   const trips = Map.groupBy(matched, ({ trip }) => trip.id);
   const ids = [...trips.keys()];
@@ -54,18 +71,24 @@ export async function processEntries({ db, redis, log }: Context, entries: Entry
     const bus = trip.over ? undefined : merge(Object.values(state.riders), contextOf(trip, state));
     // The last points of a long stretch without signal say nothing about now.
     const live = bus && now - bus.at < SILENT_MS ? bus : undefined;
+    const before = state.bus;
     if (live) state.bus = { at: live.at, along: live.along };
     const left = live ? (trip.lastStopM - live.along) * signOf(trip) : Infinity;
     const arrived = state.armed === true && left <= ARRIVED_M;
-    return { trip, state, live, arrived, firstAt: Math.min(firstAt, live?.at ?? firstAt) };
+    return { trip, state, before, live, arrived, firstAt: Math.min(firstAt, live?.at ?? firstAt) };
   });
 
-  const moving = updates.flatMap(({ trip, live, arrived }) =>
-    live && !arrived ? [{ trip, bus: live }] : [],
+  const moving = updates.flatMap(({ trip, before, live, arrived }) =>
+    live && !arrived ? [{ trip, before, bus: live }] : [],
   );
   const places = await placeOnRoad(
     db,
     moving.map(({ trip, bus }) => ({ ...trip, along: bus.along })),
+  );
+  const stops = await stopsOf(db, [...new Set(updates.map(({ trip }) => trip.routeId))]);
+  const onMap = await findOnMap(
+    redis,
+    updates.map(({ trip }) => trip),
   );
 
   await db.transaction(async (tx) => {
@@ -83,22 +106,31 @@ export async function processEntries({ db, redis, log }: Context, entries: Entry
     if (trip.over || arrived) forget(change, trip.id, trip.routeId);
     else change.set(ridersKey(trip.id), JSON.stringify(state), 'EX', KEPT_S);
   }
-  moving.forEach(({ trip, bus }, index) => {
+  const news = moving.map(({ trip, before, bus }, index) => {
     const { lat, lng, heading } = places[index]!;
-    const hash: Record<keyof BusState, string | number> = {
+    const state: BusState = {
       route_id: trip.routeId,
       direction: trip.direction,
       lat,
       lng,
       distance_along_m: Math.round(bus.along),
       speed: Number(bus.speed.toFixed(2)),
-      heading: heading === null ? '' : Math.round(heading),
+      heading: heading === null ? null : Math.round(heading),
       sharers: bus.sharers,
       confidence: Number(bus.confidence.toFixed(3)),
       updated_at: new Date(bus.at).toISOString(),
     };
-    change.hset(busKey(trip.id), hash).expire(busKey(trip.id), KEPT_S);
+    const ahead = stops.get(trip.routeId) ?? [];
+    const etas = predict(ahead, bus, signOf(trip));
+    const passed = before ? passedBetween(ahead, before, bus, signOf(trip)) : {};
+
+    change.hset(busKey(trip.id), { ...state, heading: state.heading ?? '' });
+    change.del(etaKey(trip.id));
+    if (Object.keys(etas).length > 0) change.hset(etaKey(trip.id), etas);
+    if (Object.keys(passed).length > 0) change.hset(passedKey(trip.id), passed);
+    for (const key of [busKey, etaKey, passedKey]) change.expire(key(trip.id), KEPT_S);
     change.geoadd(liveKey(trip.routeId), lng, lat, trip.id);
+    return { trip, now: { position: toPosition(trip.id, state), etas } };
   });
   if (entries.length > 0) {
     const done = entries.map(([id]) => id);
@@ -106,11 +138,30 @@ export async function processEntries({ db, redis, log }: Context, entries: Entry
     change.xack(POINTS_STREAM, GROUP, ...done).xdel(POINTS_STREAM, ...done);
   }
   for (const [error] of (await change.exec()) ?? []) if (error) throw error;
+
+  const about = (trip: Trip) => ({
+    tripId: trip.id,
+    routeId: trip.routeId,
+    stopIds: (stops.get(trip.routeId) ?? []).map(({ stopId }) => stopId),
+  });
+  for (const { trip, now: latest } of news) {
+    publisher.update({
+      ...about(trip),
+      status: onMap.has(trip.id) ? undefined : 'live',
+      now: latest,
+    });
+  }
+  for (const { trip, arrived } of updates) {
+    if ((trip.over || arrived) && onMap.has(trip.id)) {
+      const status = trip.status === 'cancelled' ? 'cancelled' : 'completed';
+      publisher.update({ ...about(trip), status });
+    }
+  }
   log.debug({ ...counts, unknown: entries.length - matched.length }, 'points');
 }
 
 /** Completes the trips that nobody has sent a point of for 10 minutes. */
-export async function endSilentTrips({ db, redis, log }: Context, now: number) {
+export async function endSilentTrips({ db, redis, log, publisher }: Context, now: number) {
   const silent = await findSilent(db, now);
   if (silent.length === 0) return;
   // First off the map: if this stops halfway, the next check finds the same trips again.
@@ -119,11 +170,28 @@ export async function endSilentTrips({ db, redis, log }: Context, now: number) {
   for (const [error] of (await change.exec()) ?? []) if (error) throw error;
   const ids = silent.map(({ id }) => id);
   await endSilent(db, ids);
+  const stops = await stopsOf(db, [...new Set(silent.map(({ routeId }) => routeId))]);
+  for (const { id, routeId } of silent) {
+    const stopIds = (stops.get(routeId) ?? []).map(({ stopId }) => stopId);
+    publisher.update({ tripId: id, routeId, stopIds, status: 'completed' });
+  }
   log.info({ trips: ids }, 'ended after silence');
 }
 
 function forget(change: ChainableCommander, tripId: string, routeId: string) {
-  change.del(busKey(tripId), ridersKey(tripId)).zrem(liveKey(routeId), tripId);
+  change.del(busKey(tripId), etaKey(tripId), passedKey(tripId), ridersKey(tripId));
+  change.zrem(liveKey(routeId), tripId);
+}
+
+/**
+ * The trips that phones already know of. Not from the status in PostgreSQL: when a batch is done
+ * again, that has changed already, though no phone was told.
+ */
+async function findOnMap(redis: Redis, trips: Trip[]) {
+  const scores = await Promise.all(
+    trips.map((trip) => redis.zscore(liveKey(trip.routeId), trip.id)),
+  );
+  return new Set(trips.filter((_, index) => scores[index] !== null).map(({ id }) => id));
 }
 
 function readPoints(entries: Entry[], log: Context['log']): Received[] {

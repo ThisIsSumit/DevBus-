@@ -8,7 +8,7 @@ import {
 import { useEffect } from 'react';
 
 import { liveService } from '../api';
-import { applyEta, applyPosition, applyStatus } from '../liveUpdates';
+import { applyEta, applyPosition, applyStatus, keepNewer } from '../liveUpdates';
 
 /** Events arrive in bursts, two for every bus. Shown together, they cost one redraw instead of many. */
 const BURST_MS = 100;
@@ -76,9 +76,14 @@ function useLiveQueries<Combined>(
         'bus.eta': (eta) => update((buses) => applyEta(buses, eta)),
         'trip.status': (change) => {
           update((buses) => applyStatus(buses, change));
-          // A trip that has just gone live is not in the list yet.
-          if (change.status === 'live') void client.invalidateQueries({ queryKey: key });
+          if (change.routeId !== routeId) return;
+          // A trip that has just gone live is not in the list yet, and an answer that is still on
+          // its way may not know of this change.
+          if (change.status === 'live' || client.isFetching({ queryKey: key }) > 0) {
+            void client.invalidateQueries({ queryKey: key });
+          }
         },
+        missed: () => void client.invalidateQueries({ queryKey: key }),
       });
     });
     // Whatever was missed while hidden.
@@ -92,7 +97,8 @@ function useLiveQueries<Combined>(
   return useQueries({
     queries: routeIds.map((routeId) => ({
       queryKey: liveKey(routeId),
-      queryFn: () => liveService.getLiveBuses(routeId),
+      queryFn: async () =>
+        keepNewer(await liveService.getLiveBuses(routeId), client.getQueryData(liveKey(routeId))),
       enabled,
     })),
     combine,

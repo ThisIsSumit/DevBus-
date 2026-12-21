@@ -1,8 +1,11 @@
-import { DAY_MS, startOfDay, weekday, type Direction, type ScheduledArrival } from '@devbus/shared';
-
-/** For hill roads, with the halts at stops counted in. Phase 6: learned from segment_times. */
-const AVERAGE_KMH = 35;
-const METRES_PER_MS = AVERAGE_KMH / 3600;
+import {
+  DAY_MS,
+  rideMs,
+  startOfDay,
+  weekday,
+  type Direction,
+  type ScheduledArrival,
+} from '@devbus/shared';
 
 /** A departure in the timetable, seen from one stop on its route. */
 export type Departure = {
@@ -24,7 +27,7 @@ export function nextArrivals(departures: Departure[], now: number): ScheduledArr
   return departures
     .flatMap(({ departTime, daysOfWeek, distanceAlongM, startsAtM, ...trip }) => {
       const [hours = 0, minutes = 0] = departTime.split(':').map(Number);
-      const ride = Math.abs(distanceAlongM - startsAtM) / METRES_PER_MS;
+      const ride = rideMs(Math.abs(distanceAlongM - startsAtM));
       const offset = (hours * 60 + minutes) * 60_000 + ride;
       // Yesterday's late buses can still arrive after midnight.
       return [today - DAY_MS, today, today + DAY_MS]

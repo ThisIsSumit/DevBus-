@@ -4,7 +4,7 @@ import { startRealtime } from './realtime';
 
 const env = readEnv(process.env);
 const app = await buildApp(env);
-startRealtime(app, env.CORS_ORIGINS);
+startRealtime(app);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => app.close().then(() => process.exit(0)));

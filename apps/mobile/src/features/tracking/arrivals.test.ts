@@ -9,7 +9,8 @@ import { formatClock, indiaDate, minutesUntil, startOfDay, weekday } from '../..
 import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
 import { nextArrivals } from './arrivals';
-import { applyEta, applyPosition, applyStatus } from './liveUpdates';
+import { applyEta, applyPosition, applyStatus, keepNewer } from './liveUpdates';
+import { minutesSilent } from './silence';
 
 const STOP = YOUR_STOP_ID;
 
@@ -77,7 +78,33 @@ it('keeps a bus up to date from events', async () => {
   const later = Object.fromEntries(Object.entries(bus.etas).slice(1));
   const updated = find(applyEta(buses, { tripId: 'una-b-1', etas: later }));
   expect(updated?.passedAt).toHaveProperty(stopIds[0]!);
-  expect(find(applyStatus(buses, { tripId: 'una-b-1', status: 'completed' }))).toBeUndefined();
+  expect(
+    find(applyStatus(buses, { tripId: 'una-b-1', routeId: UNA_ROUTE_ID, status: 'completed' })),
+  ).toBeUndefined();
+});
+
+it('never puts a bus back when an old answer or an old update comes late', async () => {
+  const answer = new MockLiveService(mockTransitService).getLiveBuses(UNA_ROUTE_ID);
+  await vi.advanceTimersByTimeAsync(300);
+  const old = await answer;
+  const [first] = old as [LiveBus];
+  const updatedAt = new Date(Date.parse(first.position.updatedAt) + 3000).toISOString();
+  const moved = { ...first.position, distanceAlong: 5, updatedAt };
+  const shown = applyPosition(old, moved);
+
+  expect(keepNewer(old, shown)[0]?.position).toEqual(moved);
+  expect(keepNewer(shown, old)[0]?.position).toEqual(moved);
+  expect(applyPosition(shown, first.position)[0]?.position).toEqual(moved);
+  // The answer decides which buses there are.
+  expect(keepNewer(old.slice(1), shown)).toHaveLength(old.length - 1);
+  expect(keepNewer(old)).toEqual(old);
+});
+
+it('calls a bus silent after a minute', () => {
+  const now = Date.parse('2026-01-17T04:05:00Z');
+  const ago = (seconds: number) => minutesSilent(new Date(now - seconds * 1000).toISOString(), now);
+  // The last one is a phone whose clock is behind.
+  expect([0, 59, 60, 119, 120, -30].map(ago)).toEqual([0, 0, 1, 1, 2, 0]);
 });
 
 it('works in India time', () => {

@@ -149,11 +149,11 @@ describe('MockLiveService', () => {
     });
 
     await vi.advanceTimersByTimeAsync(7 * 60_000 + 3000);
-    expect(statuses).toEqual([{ tripId: 'una-a-1', status: 'completed' }]);
+    expect(statuses).toEqual([{ tripId: 'una-a-1', routeId: UNA_ROUTE_ID, status: 'completed' }]);
     expect(await getLiveBuses(service, UNA_ROUTE_ID)).toHaveLength(2);
 
     await vi.advanceTimersByTimeAsync(2 * 60_000);
-    expect(statuses.at(-1)).toEqual({ tripId: 'una-a-2', status: 'live' });
+    expect(statuses.at(-1)).toEqual({ tripId: 'una-a-2', routeId: UNA_ROUTE_ID, status: 'live' });
   });
 
   it('tells a stop only about buses still on their way to it', async () => {

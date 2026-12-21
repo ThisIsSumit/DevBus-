@@ -9,5 +9,6 @@ export * from './liveState';
 export * from './location';
 export * from './reports';
 export * from './requests';
+export * from './ride';
 export * from './routes';
 export * from './time';

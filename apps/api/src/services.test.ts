@@ -2,8 +2,13 @@ import { fileURLToPath } from 'node:url';
 
 import { migrateDb, schema } from '@devbus/db';
 import {
+  busKey,
+  etaKey,
   joinedTrip,
+  liveBus,
+  liveKey,
   nearbyStop,
+  passedKey,
   POINTS_STREAM,
   route as routeSchema,
   session,
@@ -399,6 +404,63 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       });
       expect(route?.stops.map(({ id }) => id)).toEqual([start, middle, end]);
       expect((await get(`/routes/${routeId}`)).json()).toEqual(route);
+    });
+
+    it('gives the live buses of a route, without one that has just left the map', async () => {
+      const { trips } = schema;
+      const live = `/routes/${routeId}/live`;
+      expect((await get(live)).json()).toEqual([]);
+
+      const scheduledTripId = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
+      const [trip] = await app.db
+        .insert(trips)
+        .values({ scheduledTripId, serviceDate: '2026-01-17', status: 'live' })
+        .returning({ id: trips.id });
+      const tripId = trip!.id;
+      // As the location worker writes them.
+      await app.redis.hset(busKey(tripId), {
+        route_id: routeId,
+        direction: 'outbound',
+        lat: 31.53,
+        lng: 76.5,
+        distance_along_m: 3327,
+        speed: 9.5,
+        heading: '',
+        sharers: 2,
+        confidence: 0.7,
+        updated_at: '2026-01-17T03:10:00.000Z',
+      });
+      await app.redis.hset(etaKey(tripId), { [end!]: '2026-01-17T03:23:00.000Z' });
+      await app.redis.hset(passedKey(tripId), { [middle!]: '2026-01-17T03:08:00.000Z' });
+      await app.redis.geoadd(liveKey(routeId), 76.5, 31.53, tripId);
+      await app.redis.geoadd(liveKey(routeId), 76.5, 31.54, crypto.randomUUID());
+
+      const buses = z.array(liveBus.strict()).parse((await get(live)).json());
+      expect(buses).toEqual([
+        {
+          routeId,
+          scheduledTripId,
+          direction: 'outbound',
+          status: 'live',
+          fullness: null,
+          position: {
+            tripId,
+            lat: 31.53,
+            lng: 76.5,
+            heading: null,
+            distanceAlong: 3327,
+            speed: 9.5,
+            sharers: 2,
+            confidence: 0.7,
+            updatedAt: '2026-01-17T03:10:00.000Z',
+          },
+          etas: { [end!]: '2026-01-17T03:23:00.000Z' },
+          passedAt: { [middle!]: '2026-01-17T03:08:00.000Z' },
+        },
+      ]);
+      await app.db.delete(trips);
+
+      expect((await get(`/routes/${crypto.randomUUID()}/live`)).statusCode).toBe(404);
     });
 
     it('hides routes that are switched off', async () => {
