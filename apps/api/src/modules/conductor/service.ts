@@ -24,7 +24,7 @@ import { HttpError } from '../../errors';
 
 const { conductorPins, conductors, routes, users } = schema;
 
-/** Wrong PINs one account may try in this time. Four digits are few. */
+/** Tries one account may make in this time, right or wrong. Four digits are few. */
 const MAX_TRIES = 5;
 const TRIES_S = 15 * 60;
 /** A bus counts as done this long after the timetable brings it to its last stop. */

@@ -347,7 +347,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       expect(await send([first, second])).toBe(204);
       expect(await send([first, second, third, third])).toBe(204);
       expect(await stream()).toEqual(
-        [first, second, third].map((each) => ({ ...each, tripId, userId: a.id })),
+        [first, second, third].map((each) => ({ ...each, mocked: false, tripId, userId: a.id })),
       );
     });
 
@@ -849,9 +849,10 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
         rider.call('POST', '/conductor/verify', { pin, routeId: route });
       expect((await verify(old.pin)).statusCode).toBe(400);
 
+      // Every try counts, a right PIN too: the old one, three guesses and a route that is not there.
       const { pin } = await newPin();
-      for (const guess of ['0000', '0001', '0002', '0003']) {
-        if (guess !== pin) await verify(guess);
+      for (const guess of ['0000', '0001', '0002'].map((each) => (each === pin ? '0003' : each))) {
+        expect((await verify(guess)).statusCode).toBe(400);
       }
       expect((await verify(pin, crypto.randomUUID())).statusCode).toBe(404);
       expect((await verify(pin)).statusCode).toBe(429);
@@ -1217,6 +1218,8 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     const { stopAlerts, tripRiders, trips, tripViews, users } = schema;
     beforeAll(() => seedRoute(app.db, road, timetable));
     afterEach(async () => {
+      // Repeating alerts belong to the departure, so outlive its trips.
+      await app.db.delete(stopAlerts);
       await app.db.delete(trips);
     });
 
@@ -1238,6 +1241,8 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
         mode: 'rider',
       });
       const { tripId } = joinedTrip.parse(joined.json());
+      // On the map, so watched, from its first point.
+      await app.db.update(trips).set({ status: 'live' }).where(eq(trips.id, tripId));
       await app.db
         .update(tripRiders)
         .set({ joinedAt: new Date(Date.now() - minutes * 60_000) })
@@ -1276,6 +1281,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
           scheduledTripId: early,
           stopId: middle,
           minutesBefore: 5,
+          daysOfWeek: [today],
           enabled: false,
         },
         {
