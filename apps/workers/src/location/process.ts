@@ -4,11 +4,14 @@ import {
   confidenceOf,
   etaKey,
   liveKey,
+  OFF_BUS_CHANNEL,
   passedKey,
   POINTS_STREAM,
+  ridersKey,
   streamPoint,
   toPosition,
   type BusState,
+  type OffBusFlag,
 } from '@devbus/shared';
 import type { ChainableCommander, Redis } from 'ioredis';
 
@@ -23,6 +26,8 @@ import { merge, type Bus } from './merge';
 import type { Publisher } from './publisher';
 import { follow, type Rider, type Sign, type Verdict } from './riders';
 import { arrive, endSilent, findSilent, goLive, SILENT_MS } from './trips';
+import { flagRiders, rewardRiders, type Flag } from './trust';
+import { agreed, watchRiders, type Watch } from './watch';
 
 export const GROUP = 'location';
 
@@ -31,13 +36,13 @@ export type Context = WorkerContext & { publisher: Publisher; history: HistoryLo
 /** What Redis returns: the id, which starts with the time it was added, and names with values. */
 export type Entry = [id: string, fields: string[] | null];
 
-/** Where the riders of a trip are, kept between batches and restarts. Deleted with the trip. */
-const ridersKey = (tripId: string) => `riders:${tripId}`;
 /** Longer than any silence, in case a trip is never ended. */
 const KEPT_S = 60 * 60;
 
 type TripState = {
   riders: Record<string, Rider>;
+  /** By user id. Missing in a state from before it was kept. */
+  watch?: Record<string, Watch>;
   bus?: Pick<Bus, 'at' | 'along'>;
   /** Has been far enough from the last stop for the trip to end there. */
   armed?: boolean;
@@ -84,7 +89,10 @@ export async function processEntries(
     const { trip } = points[0]!;
     const state: TripState = JSON.parse(saved[index] ?? '{"riders":{}}');
     let firstAt = Infinity;
-    for (const { point, verdict } of takeIn(state, trip, points)) {
+    const flags: Flag[] = [];
+    for (const { point, verdict, mocked } of takeIn(state, trip, points)) {
+      if (mocked)
+        flags.push({ tripId: trip.id, userId: point.point.userId, reason: 'mock_location' });
       counts[verdict] = (counts[verdict] ?? 0) + 1;
       if (verdict === 'ok' || verdict === 'late') keep.push(point);
       if (verdict === 'ok') firstAt = Math.min(firstAt, point.at);
@@ -93,10 +101,15 @@ export async function processEntries(
     // The last points of a long stretch without signal say nothing about now.
     const live = bus && now - bus.at < SILENT_MS ? bus : undefined;
     const before = state.bus;
-    if (live) state.bus = { at: live.at, along: live.along };
+    if (live) {
+      state.bus = { at: live.at, along: live.along };
+      const away = watchRiders((state.watch ??= {}), state.riders, live, contextOf(trip, state));
+      for (const userId of away) flags.push({ tripId: trip.id, userId, reason: 'off_bus' });
+    }
     const left = live ? (trip.lastStopM - live.along) * signOf(trip) : Infinity;
     const arrived = state.armed === true && left <= ARRIVED_M;
-    return { trip, state, before, live, arrived, firstAt: Math.min(firstAt, live?.at ?? firstAt) };
+    firstAt = Math.min(firstAt, live?.at ?? firstAt);
+    return { trip, state, before, live, arrived, firstAt, flags };
   });
 
   const moving = updates.flatMap(({ trip, before, live, arrived }) =>
@@ -144,13 +157,19 @@ export async function processEntries(
     });
   }
 
-  await db.transaction(async (tx) => {
+  const flagged = await db.transaction(async (tx) => {
     if (keep.length > 0) {
       await tx.insert(schema.locationPoints).values(keep.map(toRow)).onConflictDoNothing();
     }
-    for (const { trip, live, arrived, firstAt } of updates) {
+    for (const { trip, state, live, arrived, firstAt } of updates) {
       if (live && trip.status !== 'live') await goLive(tx, trip.id, firstAt);
-      if (live && arrived) await arrive(tx, trip.id, live.at);
+      if (live && arrived && (await arrive(tx, trip.id, live.at))) {
+        const watch = Object.entries(state.watch ?? {});
+        await rewardRiders(
+          tx,
+          watch.flatMap(([userId, seen]) => (agreed(seen) ? [userId] : [])),
+        );
+      }
     }
     await record(
       tx,
@@ -158,6 +177,10 @@ export async function processEntries(
         const outlook = outlooks.get(trip.id);
         return outlook ? [{ trip, passes: outlook.passes, sample: outlook.sample }] : [];
       }),
+    );
+    return flagRiders(
+      tx,
+      updates.flatMap(({ flags }) => flags),
     );
   });
 
@@ -225,6 +248,15 @@ export async function processEntries(
       publisher.update({ ...about(trip), status });
     }
   }
+  // The alerts worker asks them "Are you on this bus?".
+  for (const { tripId, userId, reason } of flagged) {
+    if (reason !== 'off_bus') continue;
+    const flag: OffBusFlag = { tripId, userId };
+    await redis.publish(OFF_BUS_CHANNEL, JSON.stringify(flag)).catch((error: unknown) => {
+      log.warn(error, 'Could not ask a rider whether they are on the bus');
+    });
+  }
+  if (flagged.length > 0) log.info({ flags: flagged.length }, 'flagged riders');
   log.debug({ ...counts, unknown: entries.length - matched.length }, 'points');
 }
 
@@ -275,18 +307,26 @@ function readPoints(entries: Entry[], log: Context['log']): Received[] {
   });
 }
 
-/** Follows each rider of a trip through the new points. Changes `state`. */
+/**
+ * Follows each rider of a trip through the new points. Changes `state`. `mocked` marks the first
+ * point of a rider that came from a mock-location app: from then on they count as untrusted.
+ */
 function takeIn(state: TripState, trip: Trip, points: Matched[]) {
   const sign = signOf(trip);
   const sorted = [...points].sort((a, b) => a.at - b.at);
+  const watch = (state.watch ??= {});
   return sorted.map((point) => {
     const { userId } = point.point;
-    const { verdict, rider } = follow(state.riders[userId], point, point.trust, sign);
-    if (rider) state.riders[userId] = rider;
+    const seen = (watch[userId] ??= {});
+    const mocked = point.point.mocked && !seen.mocked;
+    if (mocked) seen.mocked = true;
+    const trust = seen.mocked ? 0 : point.trust;
+    const { verdict, rider } = follow(state.riders[userId], point, trust, sign);
+    if (rider) state.riders[userId] = seen.mocked ? { ...rider, trust: 0 } : rider;
     if (verdict === 'ok' && (trip.lastStopM - point.along) * sign > ARMED_BEYOND_M) {
       state.armed = true;
     }
-    return { point, verdict };
+    return { point, verdict, mocked };
   });
 }
 

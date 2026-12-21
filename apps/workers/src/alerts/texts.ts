@@ -14,6 +14,9 @@ const texts = {
     weekly: (name: string, n: number) => `${name}: in ${n} min`,
     weeklyDetail: ({ stop, clock }: Place) =>
       `Scheduled at ${clock} · ${stop}. Tap to see which buses are live.`,
+    onBus: 'Are you on this bus?',
+    onBusDetail: (bus: string) =>
+      `Your phone seems far from the others sharing ${bus}. Tap to tell us.`,
   },
   hi: {
     trip: (n: number) => `आपकी बस ${n} मिनट दूर है`,
@@ -25,6 +28,9 @@ const texts = {
     weekly: (name: string, n: number) => `${name}: ${n} मिनट में`,
     weeklyDetail: ({ stop, clock }: Place) =>
       `तय समय ${clock} · ${stop}। कौन सी बसें लाइव हैं, देखने के लिए दबाएँ।`,
+    onBus: 'क्या आप इसी बस में हैं?',
+    onBusDetail: (bus: string) =>
+      `आपका फ़ोन ${bus} शेयर कर रहे बाकी लोगों से दूर लग रहा है। बताने के लिए दबाएँ।`,
   },
 } satisfies Record<Language, unknown>;
 

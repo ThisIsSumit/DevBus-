@@ -10,6 +10,7 @@ import {
   dateOf,
   etaKey,
   liveKey,
+  OFF_BUS_CHANNEL,
   passedKey,
   POINTS_STREAM,
   type Direction,
@@ -23,6 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { roadFile, timetableFile } from '../../../api/seed/files';
 import { seedRoute, stableId } from '../../../api/seed/seedRoute';
 import { checkBus } from '../alerts/check';
+import { askOnBus } from '../alerts/onBus';
 import type { Push } from '../alerts/push';
 import { cleanPoints } from '../cleanup';
 import { learnIfDue } from '../eta';
@@ -39,10 +41,12 @@ const {
   etaAccuracy,
   etaPredictions,
   locationPoints,
+  riderFlags,
   stopAlerts,
   stopPasses,
   tripRiders,
   trips,
+  tripViews,
   users,
 } = schema;
 
@@ -157,6 +161,7 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     speed: sample.speed,
     heading: null,
     battery: null,
+    mocked: false,
   });
   /** A point on the road, `at` seconds after the start. */
   async function onRoad(tripId: string, userId: string, at: number, along: number) {
@@ -180,6 +185,8 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
   const toldOf = () =>
     told.map(({ status, now }) => `${status ?? ''}${now ? ' position' : ''}`.trim());
   const onMap = () => context.redis.zrange(liveKey(routeId), 0, -1);
+  const trustOf = async (userId: string) =>
+    (await context.db.select().from(users).where(eq(users.id, userId)))[0]!.trustScore;
 
   it('finds the place of every recorded point on the road', async () => {
     const tripId = await newTrip();
@@ -249,6 +256,18 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
     async () => {
       const tripId = await newTrip();
       const riders = { anil: await newRider(tripId), meera: await newRider(tripId) };
+      // Someone has the bus open in the app 20 minutes in, so both riders helped one person.
+      await context.db
+        .update(tripRiders)
+        .set({ joinedAt: new Date(START) })
+        .where(eq(tripRiders.tripId, tripId));
+      const [watcher] = await context.db
+        .insert(users)
+        .values({ phoneHash: randomUUID() })
+        .returning({ id: users.id });
+      await context.db
+        .insert(tripViews)
+        .values({ tripId, userId: watcher!.id, viewedAt: new Date(START + 20 * 60 * SECOND) });
       const anil = recording.filter(({ rider }) => rider === 'anil');
       const truthAt = (seconds: number) =>
         anil.findLast(({ at }) => at <= seconds)!.along +
@@ -294,6 +313,12 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       expect(stopsLeft).toEqual([...stopsLeft].sort((a, b) => b - a));
       const open = sql`${tripRiders.leftAt} is null and ${tripRiders.tripId} = ${tripId}`;
       expect(await context.db.$count(tripRiders, open)).toBe(0);
+      const rides = await context.db.select().from(tripRiders).where(eq(tripRiders.tripId, tripId));
+      expect(rides.map(({ peopleHelped }) => peopleHelped)).toEqual([1, 1]);
+
+      // Both agreed all the way, so both are trusted a little more; nobody was flagged.
+      expect(await context.db.$count(riderFlags)).toBe(0);
+      for (const userId of Object.values(riders)) expect(await trustOf(userId)).toBeCloseTo(0.55);
 
       // The jump and the detour are not saved. The points that came late are.
       const good = recording.filter(({ expect: expected }) => expected === 'ok');
@@ -566,6 +591,76 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
 
     await send(first);
     expect(toldOf()).toEqual(['live position']);
+  });
+
+  it('takes points from a mock-location app as untrusted, and lowers that rider’s trust once', async () => {
+    const tripId = await newTrip();
+    const [honest, faker] = [await newRider(tripId), await newRider(tripId)];
+    await send(await onRoad(tripId, honest, 0, 1000), {
+      ...(await onRoad(tripId, faker, 0, 1010)),
+      mocked: true,
+    });
+    expect(await busOf(tripId)).toMatchObject({ sharers: 2, trusted: 1 });
+    // Its next points count for nothing either, though they no longer say so.
+    await send(await onRoad(tripId, honest, 20, 1200), await onRoad(tripId, faker, 20, 1210));
+    expect(await busOf(tripId)).toMatchObject({ sharers: 2, trusted: 1 });
+    await send({ ...(await onRoad(tripId, faker, 40, 1410)), mocked: true });
+
+    expect(await context.db.select().from(riderFlags)).toMatchObject([
+      { tripId, userId: faker, reason: 'mock_location', saidOnBus: null },
+    ]);
+    expect(await trustOf(faker)).toBeCloseTo(0.2);
+    expect(await trustOf(honest)).toBeCloseTo(0.5);
+    const [ride] = await context.db.select().from(tripRiders).where(eq(tripRiders.userId, faker));
+    expect(ride?.trustScore).toBe(0);
+  });
+
+  it('asks a rider who stays more than 300 m from the bus for over a minute', async () => {
+    const tripId = await newTrip();
+    const [a, b, away] = [await newRider(tripId), await newRider(tripId), await newRider(tripId)];
+    const asked: string[] = [];
+    const listener = context.redis.duplicate();
+    listener.on('message', (_channel: string, message: string) => void asked.push(message));
+    await listener.subscribe(OFF_BUS_CHANNEL);
+
+    for (let at = 0; at <= 120; at += 20) {
+      await send(
+        await onRoad(tripId, a, at, 1000 + at * 10),
+        await onRoad(tripId, b, at, 1020 + at * 10),
+        await onRoad(tripId, away, at, 2000 + at * 10),
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    listener.disconnect();
+
+    expect(await busOf(tripId)).toMatchObject({ sharers: 2 });
+    expect(await context.db.select().from(riderFlags)).toMatchObject([
+      { tripId, userId: away, reason: 'off_bus', saidOnBus: null },
+    ]);
+    expect(asked.map((message) => JSON.parse(message))).toEqual([{ tripId, userId: away }]);
+    expect(await trustOf(away)).toBeCloseTo(0.4);
+    expect(await trustOf(a)).toBeCloseTo(0.5);
+
+    // The alerts worker asks on each of the rider's phones, in its language.
+    await context.db.insert(devices).values([
+      { userId: away, pushToken: 'ExponentPushToken[en]', platform: 'android', lang: 'en' },
+      { userId: away, pushToken: 'ExponentPushToken[hi]', platform: 'android', lang: 'hi' },
+    ]);
+    const sent: Push[] = [];
+    const sender = async (pushes: Push[]) => {
+      sent.push(...pushes);
+      return [];
+    };
+    await askOnBus({ ...context, send: sender }, { tripId, userId: away });
+    expect(sent).toMatchObject([
+      { to: 'ExponentPushToken[en]', title: 'Are you on this bus?', channelId: 'sharing' },
+      { to: 'ExponentPushToken[hi]', title: 'क्या आप इसी बस में हैं?', channelId: 'sharing' },
+    ]);
+    expect(sent.map(({ data }) => data)).toEqual([
+      { kind: 'onBus', tripId },
+      { kind: 'onBus', tripId },
+    ]);
+    await context.db.delete(devices);
   });
 
   it('does not end a trip because someone waits at the last stop', async () => {

@@ -31,7 +31,7 @@ export type Verdict = 'ok' | 'late' | 'offRoad' | 'backwards' | 'tooFast';
 const OFF_ROAD_M = 80;
 const BACKWARDS_M = 150;
 /** 90 km/h. No bus drives faster on a hill road. */
-const TOP_SPEED = 25;
+export const TOP_SPEED = 25;
 
 const BELIEVED_AFTER = 3;
 /** A phone on a bus the other way agrees with itself too, but never gets further. */
@@ -48,6 +48,8 @@ export function follow(
   sign: Sign,
 ): { verdict: Verdict; rider?: Rider } {
   if (point.off > OFF_ROAD_M) return { verdict: 'offRoad', rider: before };
+  // The phone itself says it moves faster than any bus here: a mock-location app, or a car.
+  if (point.speed !== null && point.speed > TOP_SPEED) return { verdict: 'tooFast', rider: before };
   if (!before) return { verdict: 'ok', rider: settle(point, trust, point.speed ?? 0) };
   // From before a place that is already known. True, but no news.
   if (point.at <= before.at) return { verdict: 'late', rider: before };

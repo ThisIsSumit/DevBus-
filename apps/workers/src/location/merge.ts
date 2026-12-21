@@ -5,7 +5,7 @@ import type { Rider, Sign } from './riders';
 /** Only places from this long before the newest one decide where the bus is. */
 const VOTES_MS = 30_000;
 /** A phone on a bus that stands still reports every 40 s, or later with a weak signal. */
-const SHARING_MS = 2 * 60_000;
+export const SHARING_MS = 2 * 60_000;
 /** Further from the bus than this, a phone is not on it. */
 const SAME_BUS_M = 300;
 /** A smaller step back is the GPS, not the bus. */
@@ -16,6 +16,8 @@ const BEST_ACCURACY_M = 5;
 const GOOD_ACCURACY_M = 20;
 /** Even a trusted phone can be wrong. Keeps one ordinary rider below LOW_CONFIDENCE. */
 const ONE_PHONE = 0.9;
+/** An untrusted phone still counts a little, so a bus that only it shares has a place. */
+const LEAST_TRUST = 0.01;
 
 /** Where the riders of a trip put their bus. */
 export type Bus = {
@@ -42,9 +44,9 @@ export function merge(
   const places = riders
     .filter((rider) => at - rider.at <= SHARING_MS)
     .map((rider) => {
-      const driven = (rider.speed * (at - rider.at)) / 1000;
-      const along = Math.min(Math.max(rider.along + sign * driven, 0), lengthM);
-      const weight = rider.trust / Math.max(rider.accuracyM, BEST_ACCURACY_M);
+      const along = placeAt(rider, at, { sign, lengthM });
+      const weight =
+        Math.max(rider.trust, LEAST_TRUST) / Math.max(rider.accuracyM, BEST_ACCURACY_M);
       return { ...rider, along, weight };
     });
   const votes = places.filter((rider) => at - rider.at <= VOTES_MS);
@@ -65,6 +67,16 @@ export function merge(
   const along = before && back > 0 && back <= BACKWARDS_M ? before.along : middle;
   const trusted = onBus.filter(({ trust }) => trust >= TRUSTED).length;
   return { at, along, speed, sharers: Math.max(onBus.length, 1), trusted, confidence: 1 - doubt };
+}
+
+/** Where a rider is at a later moment, driven on at their speed. */
+export function placeAt(
+  rider: Pick<Rider, 'at' | 'along' | 'speed'>,
+  at: number,
+  { sign, lengthM }: { sign: Sign; lengthM: number },
+) {
+  const driven = (rider.speed * (at - rider.at)) / 1000;
+  return Math.min(Math.max(rider.along + sign * driven, 0), lengthM);
 }
 
 /**

@@ -35,6 +35,16 @@ describe('a rider’s points', () => {
     expect(rider?.along).toBe(100);
   });
 
+  it('are refused when the phone itself says it goes faster than 90 km/h', () => {
+    const { rider, verdicts } = drive([
+      1000,
+      { along: 1200, speed: 25.5 },
+      { along: 1400, speed: 25 },
+    ]);
+    expect(verdicts).toEqual(['ok', 'tooFast', 'ok']);
+    expect(rider?.along).toBe(1400);
+  });
+
   it('may go back 150 m, as the GPS does, but no further', () => {
     expect(drive([1000, 860]).verdicts).toEqual(['ok', 'ok']);
     expect(drive([1000, 840]).verdicts).toEqual(['ok', 'backwards']);

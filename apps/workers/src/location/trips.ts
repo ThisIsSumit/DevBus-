@@ -1,4 +1,4 @@
-import { schema, type Db } from '@devbus/db';
+import { schema, settleHelped, type Db } from '@devbus/db';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 const { tripRiders, trips } = schema;
@@ -21,17 +21,21 @@ export async function goLive(tx: Tx, tripId: string, at: number) {
     .where(and(eq(trips.id, tripId), ne(trips.status, 'cancelled')));
 }
 
-/** The bus is at its last stop, so everyone on it has arrived. */
+/** The bus is at its last stop, so everyone on it has arrived. False when it had already. */
 export async function arrive(tx: Tx, tripId: string, at: number) {
   const endedAt = new Date(at);
-  await tx
+  const ended = await tx
     .update(trips)
     .set({ status: 'completed', endedAt, endReason: 'last_stop' })
-    .where(and(eq(trips.id, tripId), eq(trips.status, 'live')));
+    .where(and(eq(trips.id, tripId), eq(trips.status, 'live')))
+    .returning({ id: trips.id });
   await tx
     .update(tripRiders)
     .set({ leftAt: endedAt })
     .where(and(eq(tripRiders.tripId, tripId), isNull(tripRiders.leftAt)));
+  // Everyone on it is done: count the people each of them helped.
+  await settleHelped(tx, { tripId });
+  return ended.length > 0;
 }
 
 /** Live trips without a believed point in the last 10 minutes. */

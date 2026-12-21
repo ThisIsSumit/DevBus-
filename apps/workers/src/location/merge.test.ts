@@ -97,3 +97,17 @@ describe('merge', () => {
     expect(confidence(rider(5000), rider(9000))).toBe(confidence(rider(5000)));
   });
 });
+
+describe('an untrusted rider', () => {
+  it('does not count as trusted, and alone gives a bus of low confidence', () => {
+    const bus = merge([rider(5000, { trust: 0 })], road);
+    expect(bus).toMatchObject({ along: 5000, sharers: 1, trusted: 0, confidence: 0 });
+  });
+
+  it('cannot move a bus that trusted riders put elsewhere', () => {
+    const bus = merge([rider(5000), rider(5020), rider(9000, { trust: 0, accuracyM: 5 })], road);
+    // One of the two trusted riders, nowhere near the untrusted one.
+    expect([5000, 5020]).toContain(bus?.along);
+    expect(bus?.trusted).toBe(2);
+  });
+});

@@ -8,7 +8,7 @@ export type Push = {
   title: string;
   body: string;
   data: PushData;
-  channelId: 'arrivals' | 'late';
+  channelId: 'arrivals' | 'late' | 'sharing';
 };
 
 /** Sends pushes, and answers with the tokens of phones that no longer have the app. */

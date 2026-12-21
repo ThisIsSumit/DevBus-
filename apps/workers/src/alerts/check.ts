@@ -33,7 +33,7 @@ const REMEMBER_S = 36 * 60 * 60;
 const CATCH_UP_MS = 5 * MINUTE;
 
 /** Something to tell a rider, on each of their phones, in its language. */
-type Tell = {
+export type Tell = {
   userId: string;
   data: PushData;
   channelId: Push['channelId'];
@@ -257,7 +257,7 @@ export async function checkTimetable(context: AlertsContext, now: number) {
 }
 
 /** To every phone of each rider. Phones that dropped the app are forgotten. */
-async function deliver({ db, send }: AlertsContext, tells: Tell[]) {
+export async function deliver({ db, send }: AlertsContext, tells: Tell[]) {
   if (tells.length === 0) return;
   const users = [...new Set(tells.map(({ userId }) => userId))];
   const phones = await db.select().from(devices).where(inArray(devices.userId, users));

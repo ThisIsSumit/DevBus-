@@ -1,8 +1,15 @@
-import { busEtaUpdate, ETA_CHANNEL, type BusEtaUpdate } from '@devbus/shared';
+import {
+  busEtaUpdate,
+  ETA_CHANNEL,
+  OFF_BUS_CHANNEL,
+  offBusFlag,
+  type BusEtaUpdate,
+} from '@devbus/shared';
 
 import type { Worker } from '../worker';
 
 import { checkBus, checkTimetable, type AlertsContext } from './check';
+import { askOnBus } from './onBus';
 import { expoSender, type Sender } from './push';
 
 const TIMETABLE_EVERY_MS = 60_000;
@@ -40,13 +47,21 @@ export function createAlertsWorker(options: { accessToken?: string; send?: Sende
         draining = undefined;
       };
       listener.on('message', (channel: string, message: string) => {
+        if (channel === OFF_BUS_CHANNEL) {
+          const flag = offBusFlag.safeParse(parse(message)).data;
+          if (!flag) return base.log.warn({ message }, 'Not a flag');
+          askOnBus(context, flag).catch((error: unknown) =>
+            base.log.error(error, 'Could not ask a rider whether they are on the bus'),
+          );
+          return;
+        }
         if (channel !== ETA_CHANNEL) return;
         const bus = busEtaUpdate.safeParse(parse(message)).data;
         if (!bus) return base.log.warn({ message }, 'Not an ETA');
         waiting.set(bus.tripId, bus);
         draining ??= drain();
       });
-      await listener.subscribe(ETA_CHANNEL);
+      await listener.subscribe(ETA_CHANNEL, OFF_BUS_CHANNEL);
 
       const tick = async () => {
         try {

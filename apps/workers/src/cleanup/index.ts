@@ -55,6 +55,8 @@ export function cleanPoints(db: Db, now: number) {
     await tx.execute(sql`delete from stop_passes where passed_at < ${oldest}`);
     const yesterday = new Date(now - DAY_MS).toISOString();
     await tx.execute(sql`delete from eta_predictions where made_at < ${yesterday}`);
+    // Who watched which bus: counted into people_helped when each ride ended, which is long past.
+    await tx.execute(sql`delete from trip_views where viewed_at < ${yesterday}`);
     return old.map(({ name }) => name);
   });
 }
