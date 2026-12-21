@@ -18,7 +18,11 @@ type Api = {
   leave(tripId: string): Promise<void>;
 };
 
-/** Empties the queue into the API, and waits longer after every failure. */
+/**
+ * Empties the queue into the API. Without a network it tries again with the points that follow, as a
+ * try then costs nothing, so they arrive soon after the network is back. After any other failure it
+ * waits longer each time, to spare the battery and a server in trouble.
+ */
 export function createSender(queue: Queue, api: Api, now: () => number = Date.now) {
   let running: Run | undefined;
   let failures = 0;
@@ -52,9 +56,11 @@ export function createSender(queue: Queue, api: Api, now: () => number = Date.no
         failures = 0;
         if (sent) notBefore = run.since + SEND_EVERY_MS - EARLY_MS;
       }
-    } catch {
+    } catch (error) {
       if (latest()) {
-        const wait = Math.min(SEND_EVERY_MS * 2 ** failures, LONGEST_WAIT_MS);
+        const wait = noNetwork(error)
+          ? SEND_EVERY_MS
+          : Math.min(SEND_EVERY_MS * 2 ** failures, LONGEST_WAIT_MS);
         failures += 1;
         notBefore = now() + wait - EARLY_MS;
       }
@@ -84,6 +90,9 @@ export function createSender(queue: Queue, api: Api, now: () => number = Date.no
     stuck: () => (failures > 0 ? queue.count() : 0),
   };
 }
+
+/** What fetch throws when it reached no server at all, as in airplane mode. A timeout is not this. */
+const noNetwork = (error: unknown) => error instanceof TypeError;
 
 /** The server will never accept these, so asking again would hold up everything behind them. */
 async function unlessRefused(request: Promise<void>) {

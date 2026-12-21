@@ -376,5 +376,11 @@
     "trips": "Today's trips",
     "again": "See the verify step",
     "failed": "Couldn’t load today’s trips. Check your connection, then try again."
+  },
+  "board": {
+    "title": "Are you on this bus?",
+    "detail": "{{bus}}, {{clock}}. Nobody shares it yet. Your phone can show it to everyone waiting, until its last stop.",
+    "no": "Not now",
+    "yes": "Yes, share it"
   }
 }

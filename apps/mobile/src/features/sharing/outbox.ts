@@ -13,7 +13,8 @@ export const isOffline = () => offline;
 
 const unlessOffline = <Args extends unknown[]>(send: (...args: Args) => Promise<void>) => {
   return async (...args: Args) => {
-    if (offline) throw new Error('No network, as set on the replay page');
+    // What fetch throws in airplane mode.
+    if (offline) throw new TypeError('No network, as set on the replay page');
     await send(...args);
   };
 };

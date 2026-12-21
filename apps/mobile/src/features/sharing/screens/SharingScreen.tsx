@@ -11,6 +11,8 @@ import { PulseRing } from '@/components/motion';
 import { Button } from '@/components/ui';
 import { NoTrip } from '@/features/bus/components/NoTrip';
 import { useTrip } from '@/features/bus/hooks/useTrip';
+import { useRoutes } from '@/features/tracking/hooks/useTransit';
+import type { ShareParams } from '@/hooks/useReturnToBus';
 import { destinationOf, stopsOnTrip } from '@/features/bus/trip';
 import { useLanguage } from '@/i18n';
 import { hasConsent } from '@/lib/consent';
@@ -30,6 +32,7 @@ import {
   pauseSharing,
   resumeSharing,
   startSharing,
+  type NewShare,
   type SharingProblem,
 } from '../sharing';
 
@@ -41,12 +44,9 @@ export function SharingScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { tripId, stop = YOUR_STOP_ID } = useLocalSearchParams<{
-    tripId: string;
-    /** Where the rider gets off. Without it, or once passed, the last stop. */
-    stop?: string;
-  }>();
-  const trip = useTrip(tripId, useIsFocused());
+  const params = useLocalSearchParams<ShareParams>();
+  const { tripId } = params;
+  const trip = usePlannedShare(params, useIsFocused());
   const agreed = hasConsent();
   // Coming back to a trip that is still shared goes on with it.
   const [phase, setPhase] = useState<Phase>(() =>
@@ -55,20 +55,11 @@ export function SharingScreen() {
   const share = useShare();
   const route = useShareRoute();
 
-  const bus = trip.state === 'live' ? trip.bus : undefined;
-  const busRoute = trip.state === 'live' ? trip.route : undefined;
-  const ready = agreed && phase === 'joining' && bus !== undefined;
+  const { bus } = trip;
+  const ready = agreed && phase === 'joining' && trip.state === 'ready';
   const join = useEffectEvent(async (): Promise<Phase> => {
-    const drop = bus && busRoute && destinationOf(stopsOnTrip(busRoute, bus), stop);
-    if (!drop) return 'notRunning';
-    const { scheduledTripId, direction } = bus;
-    const problem = await startSharing({
-      busId: tripId,
-      scheduledTripId,
-      route: busRoute,
-      direction,
-      dropStopId: drop.stop.id,
-    }).catch(() => 'failed' as const);
+    if (trip.state !== 'ready') return 'notRunning';
+    const problem = await startSharing(trip.share).catch(() => 'failed' as const);
     return problem ?? 'sharing';
   });
   useEffect(() => {
@@ -76,7 +67,6 @@ export function SharingScreen() {
   }, [ready]);
 
   // Nothing is shared before the rider has agreed to it.
-  const params = { tripId, stop };
   if (!agreed) return <Redirect href={{ pathname: '/consent', params }} />;
   if (phase === 'signedOut') return <Redirect href={{ pathname: '/login', params }} />;
   if (phase === 'notAllowed') {
@@ -86,7 +76,7 @@ export function SharingScreen() {
   if (phase === 'sharing' && share && route) {
     return <Sharing share={share} route={route} bus={bus} onProblem={setPhase} />;
   }
-  if (phase === 'joining' && (trip.state === 'loading' || trip.state === 'live')) {
+  if (phase === 'joining' && (trip.state === 'loading' || trip.state === 'ready')) {
     const message = t(trip.state === 'loading' ? 'bus.loading' : 'share.joining');
     return (
       <View style={[styles.screen, styles.waiting]}>
@@ -121,6 +111,51 @@ export function SharingScreen() {
       )}
     </View>
   );
+}
+
+type PlannedShare = { bus?: LiveBus } & (
+  | { state: 'loading' }
+  | { state: 'ready'; share: NewShare }
+  | { state: 'ended' }
+  | { state: 'failed'; retry: () => void }
+);
+
+/** What "I'm on this bus" shares: a live bus, or a bus of the timetable that nobody shares yet. */
+function usePlannedShare(params: ShareParams, enabled: boolean): PlannedShare {
+  const { tripId, stop = YOUR_STOP_ID, departure, route: routeId, direction } = params;
+  const planned = departure === '1';
+  const live = useTrip(tripId, enabled && !planned);
+  const { data: routes } = useRoutes();
+
+  if (planned) {
+    const route = routes?.find(({ id }) => id === routeId);
+    if (!routes) return { state: 'loading' };
+    if (!route || (direction !== 'outbound' && direction !== 'inbound')) return { state: 'ended' };
+    // Where its riders get off is not known, so it goes on to the end.
+    const last = route.stops.at(direction === 'outbound' ? -1 : 0);
+    if (!last) return { state: 'ended' };
+    return {
+      state: 'ready',
+      share: { busId: tripId, scheduledTripId: tripId, route, direction, dropStopId: last.id },
+    };
+  }
+
+  if (live.state !== 'live') return live;
+  const { bus, route } = live;
+  const drop = destinationOf(stopsOnTrip(route, bus), stop);
+  if (!drop) return { state: 'ended', bus };
+  return {
+    state: 'ready',
+    bus,
+    share: {
+      busId: tripId,
+      tripId,
+      scheduledTripId: bus.scheduledTripId,
+      route,
+      direction: bus.direction,
+      dropStopId: drop.stop.id,
+    },
+  };
 }
 
 type SharingProps = {

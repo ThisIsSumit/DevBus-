@@ -87,10 +87,31 @@ describe('the sender', () => {
     expect(sendPoints).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps everything without a network, and tries less and less often', async () => {
+  it('keeps everything without a network, and tries again every 15 s', async () => {
+    fill(3);
+    sendPoints.mockImplementation(offline);
+    const sender = senderNow();
+    const tries: number[] = [];
+    for (let seconds = 0; seconds <= 120; seconds += 20) {
+      now = NOW + seconds * SECOND;
+      const before = sendPoints.mock.calls.length;
+      await sender.flush();
+      if (sendPoints.mock.calls.length > before) tries.push(seconds);
+    }
+    // As in 2 minutes of airplane mode, with a fix every 20 s.
+    expect(tries).toEqual([0, 20, 40, 60, 80, 100, 120]);
+    expect(sender.stuck()).toBe(3);
+
+    sendPoints.mockResolvedValue();
+    now += 20 * SECOND;
+    await sender.flush();
+    expect(queue.count()).toBe(0);
+  });
+
+  it('keeps everything while the server fails, and tries less and less often', async () => {
     fill(3);
     queue.addLeave('trip');
-    sendPoints.mockImplementation(offline);
+    sendPoints.mockRejectedValue(new ApiError(503, 'unavailable'));
     const sender = senderNow();
     expect(sender.stuck()).toBe(0);
 

@@ -1,7 +1,6 @@
 import { createContext, use } from 'react';
+import type { BusPosition, Direction } from '@devbus/shared';
 import type { SharedValue } from 'react-native-reanimated';
-
-import { durations } from '../../theme/motion';
 
 /** Metres covered by one point of the screen at zoom 0, on the equator. */
 const EQUATOR_M = 156_543.034;
@@ -14,16 +13,23 @@ export const scaleAtZoom = (zoom: number, lat: number) => (EQUATOR_M * cosine(la
 export const scaleAcross = (longitudeDelta: number, lat: number, width: number) =>
   (longitudeDelta * DEGREE_M * cosine(lat)) / width;
 
-/** Riders' phones send their points every 15 s. */
-const LONGEST_GLIDE = 15_000;
-const MINUTE = 60_000;
+/** A phone takes a fix every 20 s, which reaches the others a few seconds later. */
+export const DRIVE_ON_S = 25;
 
 /**
- * How long a bus glides to its next place: as long as it drove, so it does not stop between two
- * updates. After a long silence it catches up quickly.
+ * Where a bus is `seconds` after its last update, if it drove on at its own speed: so it moves on
+ * between two fixes instead of standing still. Never more than DRIVE_ON_S, nor off the route.
  */
-export const glideFor = (droveMs: number) =>
-  droveMs > MINUTE ? durations.glide : Math.min(Math.max(droveMs, durations.glide), LONGEST_GLIDE);
+export function drivenOn(
+  { distanceAlong, speed }: Pick<BusPosition, 'distanceAlong' | 'speed'>,
+  direction: Direction,
+  seconds: number,
+  lengthM: number,
+) {
+  const sign = direction === 'outbound' ? 1 : -1;
+  const driven = speed * Math.min(Math.max(seconds, 0), DRIVE_ON_S);
+  return Math.min(Math.max(distanceAlong + sign * driven, 0), lengthM);
+}
 
 type MapMotion = {
   /** Metres covered by one point of the screen. */

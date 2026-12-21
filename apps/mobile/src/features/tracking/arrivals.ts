@@ -21,6 +21,8 @@ export type Arrival = {
   time: number;
   /** Missing when the time comes from the timetable. */
   bus?: LiveBus;
+  /** Only when the time comes from the timetable. */
+  scheduledTripId?: string;
 };
 
 export type Heading =
@@ -50,7 +52,13 @@ type ListOptions = {
 
 /** Every bus still to come, soonest first. A timetable line already driven by a live bus is left out. */
 export function listArrivals({ stopId, routes, buses, scheduled, now }: ListOptions) {
-  const build = (id: string, direction: Direction, key: string, time: string, bus?: LiveBus) => {
+  const build = (
+    id: string,
+    direction: Direction,
+    key: string,
+    time: string,
+    more: Pick<Arrival, 'bus' | 'scheduledTripId'> = {},
+  ) => {
     const route = routes.find((candidate) => candidate.id === id);
     if (!route) return [];
     return [
@@ -60,21 +68,21 @@ export function listArrivals({ stopId, routes, buses, scheduled, now }: ListOpti
         direction,
         heading: headingAt(route, direction, stopId),
         time: Date.parse(time),
-        bus,
+        ...more,
       },
     ];
   };
 
   const live: Arrival[] = buses.flatMap((bus) => {
     const eta = bus.etas[stopId];
-    return eta ? build(bus.routeId, bus.direction, bus.position.tripId, eta, bus) : [];
+    return eta ? build(bus.routeId, bus.direction, bus.position.tripId, eta, { bus }) : [];
   });
 
   const liveTrips = new Set(buses.map((bus) => bus.scheduledTripId));
   const timetable: Arrival[] = scheduled
     .filter(({ scheduledTripId }) => !liveTrips.has(scheduledTripId))
-    .flatMap((trip) =>
-      build(trip.routeId, trip.direction, `${trip.scheduledTripId}-${trip.time}`, trip.time),
+    .flatMap(({ routeId, direction, scheduledTripId, time }) =>
+      build(routeId, direction, `${scheduledTripId}-${time}`, time, { scheduledTripId }),
     )
     .filter(({ time }) => time >= now);
 

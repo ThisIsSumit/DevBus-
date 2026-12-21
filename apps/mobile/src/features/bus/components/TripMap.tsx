@@ -9,6 +9,9 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { StopMarker } from '@/components/ui';
 import { BaseMap, toLatLng } from '@/features/map/components/BaseMap';
 import { busKey, GlidingBus } from '@/features/map/components/GlidingBus';
+import { drivenOn } from '@/features/map/mapMotion';
+import { minutesSilent } from '@/features/tracking/silence';
+import { useNow } from '@/hooks/useNow';
 import { measure, sliceAlong } from '@/lib/geo';
 import { colors, radii } from '@/theme/tokens';
 
@@ -19,6 +22,8 @@ const LINE_WIDTH = 4;
 const BUS_SIZE = 36;
 const YOUR_STOP_SIZE = 24;
 const CENTER = { x: 0.5, y: 0.5 };
+/** The lines follow the bus as it drives on between updates. */
+const LINES_EVERY_MS = 2000;
 /** At least this much road on either side of the bus, in metres. */
 const MIN_VIEW_M = 800;
 /** The map zooms in each time the way left shrinks by this much. Until then the bus moves over it. */
@@ -51,8 +56,13 @@ export function TripMap({ bus, route, stops, destination, yourStopId, padding }:
     sliceAlong(route.shape, distances, Math.max(from, 0), Math.min(to, length)).map(toLatLng);
 
   // The bus covers the place where the two lines meet, so that place need not glide with it.
-  const before = piece(0, distanceAlong);
-  const after = piece(distanceAlong, length);
+  const now = useNow(LINES_EVERY_MS);
+  const { updatedAt } = bus.position;
+  const drives = !reduceMotion && minutesSilent(updatedAt, now) === 0;
+  const age = (now - Date.parse(updatedAt)) / 1000;
+  const meet = drives ? drivenOn(bus.position, bus.direction, age, length) : distanceAlong;
+  const before = piece(0, meet);
+  const after = piece(meet, length);
   const [passed, ahead] = bus.direction === 'outbound' ? [before, after] : [after, before];
 
   const toGo = Math.max(Math.abs(destination.stop.distanceAlongM - distanceAlong), MIN_VIEW_M);

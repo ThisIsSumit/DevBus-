@@ -7,7 +7,8 @@ import { StyleSheet, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { headingAt } from '@/features/tracking/arrivals';
+import { BoardDialog } from '@/features/sharing/components/BoardDialog';
+import { headingAt, type Arrival } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
 import { useLanguage, type Language } from '@/i18n';
 import { profile } from '@/mocks/profile';
@@ -40,6 +41,7 @@ export function HomeScreen() {
   const map = useRef<LiveMapHandle>(null);
   const [height, setHeight] = useState(0);
   const sheet = useRef<BottomSheet>(null);
+  const [boarding, setBoarding] = useState<Arrival>();
   const selection = useMapSelection();
   const { stopId, routeId } = selection;
   const { now, stop, yourStop, yourRoutes, arrivals, lines, buses } = useHomeData(
@@ -128,7 +130,9 @@ export function HomeScreen() {
             expanded={(height - insets.top) * EXPANDED}
             position={sheetPosition}
             onPressBus={openBus}
+            onPressScheduled={setBoarding}
           />
+          <BoardDialog arrival={boarding} onClose={() => setBoarding(undefined)} />
         </>
       ) : null}
     </View>

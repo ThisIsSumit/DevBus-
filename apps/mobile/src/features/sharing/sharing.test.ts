@@ -63,9 +63,9 @@ vi.mock('./api/sharingService', () => {
   };
   return {
     sharingService: {
-      join: async (scheduledTripId: string) => {
+      join: async (trip: { tripId: string } | { scheduledTripId: string }) => {
         online();
-        return `trip-of-${scheduledTripId}`;
+        return 'tripId' in trip ? trip.tripId : `trip-of-${trip.scheduledTripId}`;
       },
       sendPoints: async (tripId: string, points: LocationPoint[]) => {
         online();
@@ -168,6 +168,33 @@ it('turns the GPS off during a pause', async () => {
   await app.endSharing('rider');
   await vi.waitFor(() => expect(world.left).toHaveLength(1));
   expect(points()).toHaveLength(2);
+});
+
+it('joins the very trip of a bus that is live, so its riders make one bus', async () => {
+  await app.startSharing({ ...trip, tripId: 'live-trip' });
+  expect(app.runningShare()?.tripId).toBe('live-trip');
+});
+
+it('sends what was kept in airplane mode soon after the network is back', async () => {
+  // The sender goes by the clock, so the clock follows the fixes.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const fixes = ride();
+  const take = async (fix: (typeof fixes)[number]) => {
+    vi.setSystemTime(fix.at);
+    await app.takeFixes([fix], 'gps');
+  };
+  vi.setSystemTime(fixes[0]!.at);
+  await app.startSharing(trip);
+  for (const fix of fixes.slice(0, 3)) await take(fix);
+  const before = points().length;
+  world.online = false;
+  // Two minutes, a fix every 20 s.
+  for (const fix of fixes.slice(3, 9)) await take(fix);
+  expect(points()).toHaveLength(before);
+  world.online = true;
+  await take(fixes[9]!);
+  await vi.waitFor(() => expect(points()).toHaveLength(before + 7));
+  vi.useRealTimers();
 });
 
 it('goes on with the trip after Android closed the app', async () => {

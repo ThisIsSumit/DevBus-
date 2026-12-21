@@ -1,5 +1,5 @@
 import type { LiveBus, Route } from '@devbus/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { Circle, Marker } from 'react-native-maps';
@@ -9,6 +9,7 @@ import Animated, {
   useDerivedValue,
   useReducedMotion,
   useSharedValue,
+  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -19,10 +20,10 @@ import { isLowConfidence } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
 import { useNow } from '@/hooks/useNow';
 import { measure } from '@/lib/geo';
-import { timings } from '@/theme/motion';
+import { durations, easings, timings } from '@/theme/motion';
 import { minTouchTarget, space } from '@/theme/tokens';
 
-import { glideFor, useMapMotion } from '../mapMotion';
+import { DRIVE_ON_S, drivenOn, useMapMotion } from '../mapMotion';
 
 const AnimatedMarker = Animated.createAnimatedComponent(Marker);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -32,6 +33,9 @@ const BELOW = { x: 0.5, y: 0 };
 /** A bus that has gone silent. */
 const FADED = 0.45;
 const CHECK_SILENCE_MS = 5000;
+const SECOND = 1000;
+/** When a bus slowed down more than it seemed, it waits for its new place up to this far ahead. */
+const WAITS_WITHIN_M = 300;
 const PIXELS = PixelRatio.get();
 /** Android measures the line of a circle in pixels. */
 const LINE_SCALE = Platform.OS === 'android' ? PIXELS : 1;
@@ -55,7 +59,9 @@ type GlidingBusProps = {
 
 /**
  * Between updates the distance along the route glides, not the coordinates, so the bus follows
- * every bend of the road. After a minute without an update it fades, and says when it was last seen.
+ * every bend of the road. It catches up with each update, then drives on at its own speed until the
+ * next one is due, so it is never far behind the real bus. It never drives backwards for that.
+ * After a minute without an update it fades, and says when it was last seen.
  * Use `busKey` as its key.
  */
 export function GlidingBus({
@@ -71,7 +77,6 @@ export function GlidingBus({
   const { lat, lng, distanceAlong, updatedAt } = bus.position;
   const silent = minutesSilent(updatedAt, useNow(CHECK_SILENCE_MS));
   const opacity = useSharedValue(silent > 0 ? FADED : 1);
-  const shownAt = useRef(updatedAt);
   const distance = useSharedValue(distanceAlong);
   // Only where it first appears: from then on the animated props place it.
   const [start] = useState({ latitude: lat, longitude: lng });
@@ -86,11 +91,35 @@ export function GlidingBus({
     [route],
   );
 
+  const { speed } = bus.position;
+  const { direction } = bus;
   useEffect(() => {
-    const duration = glideFor(Date.parse(updatedAt) - Date.parse(shownAt.current));
-    shownAt.current = updatedAt;
-    distance.set(withTiming(distanceAlong, { ...timings.glide, duration }));
-  }, [distance, distanceAlong, updatedAt]);
+    // Without motion the bus is only shown where it was reported.
+    if (reduceMotion) return distance.set(distanceAlong);
+    const age = (Date.now() - Date.parse(updatedAt)) / SECOND;
+    const silentNow = minutesSilent(updatedAt, Date.now()) > 0;
+    const lengthM = track.at.at(-1) ?? 0;
+    const at = (seconds: number) =>
+      silentNow ? distanceAlong : drivenOn({ distanceAlong, speed }, direction, seconds, lengthM);
+    const ahead = (a: number, b: number) => (a - b) * (direction === 'outbound' ? 1 : -1);
+    const linear = (duration: number) => ({ duration, easing: easings.glide });
+
+    const shown = distance.get();
+    const caughtUpAt = age + durations.glide / SECOND;
+    const caughtUp = at(caughtUpAt);
+    const waits = ahead(caughtUp, shown) < 0 && ahead(caughtUp, shown) > -WAITS_WITHIN_M;
+    const first = waits ? shown : caughtUp;
+    const last = at(DRIVE_ON_S);
+    const driveOn = (DRIVE_ON_S - caughtUpAt) * SECOND;
+    distance.set(
+      driveOn > 0 && ahead(last, first) > 0
+        ? withSequence(
+            withTiming(first, linear(durations.glide)),
+            withTiming(last, linear(driveOn)),
+          )
+        : withTiming(first, linear(durations.glide)),
+    );
+  }, [direction, distance, distanceAlong, reduceMotion, speed, track, updatedAt]);
 
   useEffect(() => {
     opacity.set(withTiming(silent > 0 ? FADED : 1, timings.base));
@@ -111,6 +140,7 @@ export function GlidingBus({
     opacity: opacity.get(),
   }));
   const seen = t('bus.stale', { n: silent });
+  const labelProps = useAnimatedProps(() => ({ coordinate: place.get() }));
 
   const [drawn, setDrawn] = useState(false);
   useEffect(() => {
@@ -142,10 +172,12 @@ export function GlidingBus({
         </View>
       </AnimatedMarker>
       {silent > 0 ? (
-        <Marker
+        <AnimatedMarker
           // Android keeps the first picture, so each minute needs a new marker.
           key={seen}
-          coordinate={{ latitude: lat, longitude: lng }}
+          coordinate={start}
+          // Where the bus is drawn, which can be a little on from where it was last seen.
+          animatedProps={labelProps}
           anchor={BELOW}
           zIndex={3}
           tappable={false}
@@ -154,7 +186,7 @@ export function GlidingBus({
           <View collapsable={false} style={{ paddingTop: size / 2 + space[1] }}>
             <StopLabel label={seen} />
           </View>
-        </Marker>
+        </AnimatedMarker>
       ) : null}
     </>
   );

@@ -27,7 +27,9 @@ export type SharingProblem = GpsProblem | 'signedOut' | 'notRunning' | 'failed';
 
 export type NewShare = {
   busId: string;
-  /** The line of the timetable that the bus drives. */
+  /** The trip of a bus that is live already. Everyone on it then shares the same bus. */
+  tripId?: string;
+  /** The line of the timetable that the bus drives. For a bus that nobody shares yet. */
   scheduledTripId: string;
   route: Route;
   direction: Direction;
@@ -54,7 +56,7 @@ export function startSharing(trip: NewShare) {
 }
 
 async function start(trip: NewShare): Promise<SharingProblem | undefined> {
-  const { busId, scheduledTripId, route, direction, dropStopId, replay } = trip;
+  const { busId, route, direction, dropStopId, replay } = trip;
   if (!(await getSession())) return 'signedOut';
   const problem = replay ? undefined : await findGpsProblem();
   if (problem) return problem;
@@ -65,7 +67,9 @@ async function start(trip: NewShare): Promise<SharingProblem | undefined> {
   if (queue.leaves().length > 0) await sender.flush(true);
   let tripId: string;
   try {
-    tripId = await sharingService.join(scheduledTripId);
+    tripId = await sharingService.join(
+      trip.tripId ? { tripId: trip.tripId } : { scheduledTripId: trip.scheduledTripId },
+    );
   } catch (error) {
     return problemOf(error);
   }

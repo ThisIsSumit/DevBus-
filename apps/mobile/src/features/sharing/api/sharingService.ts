@@ -5,9 +5,12 @@ import { signedInApi } from '../../../lib/api';
 
 /** Being the bus. Only for signed-in riders. */
 export const sharingService = {
-  /** The trip that drives a departure of the timetable now. Joining another one leaves the first. */
-  async join(scheduledTripId: string) {
-    const body: JoinBody = { scheduledTripId, mode: 'rider' };
+  /**
+   * A live trip, or the one that drives a departure of the timetable now. Joining another one leaves
+   * the first.
+   */
+  async join(trip: { tripId: string } | { scheduledTripId: string }) {
+    const body: JoinBody = { ...trip, mode: 'rider' };
     return (await signedInApi('/v1/trips/join', joinedTrip, { body })).tripId;
   },
 

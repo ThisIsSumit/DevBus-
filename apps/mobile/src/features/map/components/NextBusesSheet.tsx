@@ -19,6 +19,7 @@ type ArrivalListProps = {
   arrivals: Arrival[];
   now: number;
   onPressBus: (bus: LiveBus) => void;
+  onPressScheduled: (arrival: Arrival) => void;
 };
 
 type NextBusesSheetProps = ArrivalListProps & {
@@ -49,7 +50,7 @@ export function NextBusesSheet({ ref, peek, expanded, position, ...list }: NextB
   );
 }
 
-function ArrivalList({ stop, arrivals, now, onPressBus }: ArrivalListProps) {
+function ArrivalList({ stop, arrivals, now, onPressBus, onPressScheduled }: ArrivalListProps) {
   const { t } = useTranslation();
   const renderScroll = useBottomSheetScrollableCreator();
   return (
@@ -59,7 +60,14 @@ function ArrivalList({ stop, arrivals, now, onPressBus }: ArrivalListProps) {
       extraData={now}
       keyExtractor={(arrival) => arrival.key}
       getItemType={(arrival) => (arrival.bus ? 'live' : 'scheduled')}
-      renderItem={({ item }) => <ArrivalRow arrival={item} now={now} onPressBus={onPressBus} />}
+      renderItem={({ item }) => (
+        <ArrivalRow
+          arrival={item}
+          now={now}
+          onPressBus={onPressBus}
+          onPressScheduled={onPressScheduled}
+        />
+      )}
       renderScrollComponent={renderScroll}
       ListHeaderComponent={<Heading stop={stop} count={arrivals.length} />}
       ListEmptyComponent={<Text style={styles.empty}>{t('home.none')}</Text>}

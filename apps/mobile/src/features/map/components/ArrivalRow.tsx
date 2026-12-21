@@ -2,15 +2,22 @@ import type { LiveBus } from '@devbus/shared';
 import { useTranslation } from 'react-i18next';
 
 import { EtaText, ListRow } from '@/components/ui';
+import { canBoard } from '@/features/sharing/board';
 import { isLowConfidence, type Arrival } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
 import { formatClock, indiaDate, minutesUntil } from '@/lib/time';
 
 import { useHeadingText } from '../hooks/useHeadingText';
 
-type ArrivalRowProps = { arrival: Arrival; now: number; onPressBus: (bus: LiveBus) => void };
+type ArrivalRowProps = {
+  arrival: Arrival;
+  now: number;
+  onPressBus: (bus: LiveBus) => void;
+  /** A bus of the timetable that the rider may be on. */
+  onPressScheduled: (arrival: Arrival) => void;
+};
 
-export function ArrivalRow({ arrival, now, onPressBus }: ArrivalRowProps) {
+export function ArrivalRow({ arrival, now, onPressBus, onPressScheduled }: ArrivalRowProps) {
   const { t } = useTranslation();
   const headingText = useHeadingText();
   const { time, bus } = arrival;
@@ -27,6 +34,8 @@ export function ArrivalRow({ arrival, now, onPressBus }: ArrivalRowProps) {
         title={title}
         subtitle={t(today ? 'home.scheduled' : 'home.tomorrow')}
         right={<EtaText variant="scheduled" clock={clock} />}
+        // Nobody shares it yet: whoever is on it can be the first.
+        onPress={canBoard(arrival, now) ? () => onPressScheduled(arrival) : undefined}
       />
     );
   }

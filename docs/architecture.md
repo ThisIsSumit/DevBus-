@@ -11,11 +11,11 @@ The API only validates and enqueues; the location worker does the heavy geo work
 A rider’s GPS point reaches every waiting phone in about 2–5 seconds on a good network, through six steps:
 
 1. **Capture (phone).** A foreground service asks for a position every 20 seconds and keeps it as a point when the bus has moved about 50 m, or every 40 seconds while it stands still, with accuracy, speed, heading and battery level. Points with accuracy worse than 50 m are dropped on the phone.
-2. **Queue (phone).** Points go into a local SQLite queue. A sender uploads them in batches of up to 20 every 15 seconds. Without a network it waits longer after each try, up to 5 minutes, and tries at once when the app is opened. Points older than a day are dropped.
+2. **Queue (phone).** Points go into a local SQLite queue. A sender uploads them in batches of up to 20 every 15 seconds. Without a network (airplane mode, no signal) it keeps trying every 15 seconds, so queued points arrive within seconds of the network coming back; when the API itself fails it waits longer after each try, up to 5 minutes. It tries at once when the app is opened. Points older than a day are dropped.
 3. **Ingest (API).** `POST /v1/trips/{tripId}/points` checks the rider’s token and the trip (which need not be live yet: its first point makes it so), rejects duplicates by `(rider, recordedAt)`, and publishes each point to a Redis Stream `points`. The API stays thin and fast.
 4. **Process (worker).** The location worker reads the stream, map-matches each point to the route’s shape, filters outliers, merges riders on the same bus into one position, and updates the live state in Redis (`bus:{tripId}`) and the hot index (`GEOADD live:{routeId}`).
 5. **Predict (worker).** The ETA worker recomputes arrival times for the stops ahead of that bus and stores them in `eta:{tripId}`. Until it is built, the location worker does this with one usual speed for hill roads, 35 km/h, as the timetable does.
-6. **Broadcast (realtime).** Updates go out on a WebSocket channel per route (`route:{routeId}`) at most once every 3 seconds per bus: the first at once, then the newest when the 3 seconds are over. The worker publishes them with the Socket.IO Redis emitter, and the Redis adapter of every API server passes them on to its own phones. Waiting phones animate the bus marker smoothly between updates. After 60 seconds without one the marker fades and says when the bus was last seen.
+6. **Broadcast (realtime).** Updates go out on a WebSocket channel per route (`route:{routeId}`) at most once every 3 seconds per bus: the first at once, then the newest when the 3 seconds are over. The worker publishes them with the Socket.IO Redis emitter, and the Redis adapter of every API server passes them on to its own phones. Waiting phones glide the bus marker to each new place in 3 seconds, then drive it on along the road at the bus’s own speed until the next update is due (at most 25 seconds), so it is never a whole update behind. It never drives backwards: when the bus turns out to be slower, the marker waits for it. After 60 seconds without one the marker fades and says when the bus was last seen.
 
 Raw points are also written to PostgreSQL in batches for ETA learning, then deleted after 30 days. Points that are off the road are not saved at all, so nobody’s walk home is kept; only anonymous segment timings are kept.
 
@@ -95,6 +95,7 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 
 **3. Merging riders on the same bus**
 
+- A phone always joins a trip, never a route: one already live is joined by its trip id, so a second rider on that bus becomes a second sharer of the same trip. The first rider taps the bus in the list of next buses (“Are you on this bus?”), which joins its scheduled departure; every later rider joins that same trip.
 - All riders of a trip are combined into one position: the median of their `distance_along_m` from the last 30 seconds, weighted by GPS accuracy and each rider’s trust score.
 - The 30 seconds count back from the newest point, as phones upload late. Each rider has one vote, their last place, driven on to the same moment at their speed.
 - A rider whose position stays more than 300 m from the median for over a minute is flagged as “not on this bus” and asked to check.

@@ -84,8 +84,10 @@ To run the API and the workers in Docker as well, use `pnpm stack:up` instead of
 
 ### Trying out sharing
 
-Sharing needs a signed-in rider. The phone's GPS runs in a foreground service, with a notification, and
-never asks for location "all the time". Points wait in a SQLite file until the API has them.
+Sharing needs a signed-in rider. Open a live bus and tap "I'm on this bus", or, when nobody shares a
+bus yet, tap it in the list of next buses on the map (within an hour of its departure) and answer
+"Yes, share it". The phone's GPS runs in a foreground service, with a notification, and never asks
+for location "all the time". Points wait in a SQLite file until the API has them.
 
 Without a bus, replay a trip. In a development build, open the developer menu (shake the phone) and
 choose "Replay a trip", or run:

@@ -1,21 +1,12 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
-import { glideFor } from './mapMotion';
+import { drivenOn } from './mapMotion';
 
-vi.mock('react-native-reanimated', () => ({
-  Easing: {
-    linear: 0,
-    cubic: 0,
-    quad: 0,
-    bounce: 0,
-    out: () => 0,
-    inOut: () => 0,
-    bezier: () => 0,
-  },
-  ReduceMotion: { System: 'system' },
-}));
-
-it('glides for as long as the bus drove, and catches up quickly after a silence', () => {
-  const seconds = [0, 3, 8, 20, 61].map((drove) => glideFor(drove * 1000) / 1000);
-  expect(seconds).toEqual([3, 3, 8, 15, 3]);
+it('drives a bus on at its own speed for up to 25 s, and never off the route', () => {
+  const bus = { distanceAlong: 1000, speed: 10 };
+  const outbound = [-5, 0, 10, 25, 60].map((seconds) => drivenOn(bus, 'outbound', seconds, 5000));
+  expect(outbound).toEqual([1000, 1000, 1100, 1250, 1250]);
+  expect(drivenOn(bus, 'inbound', 10, 5000)).toBe(900);
+  expect(drivenOn(bus, 'outbound', 25, 1100)).toBe(1100);
+  expect(drivenOn({ distanceAlong: 50, speed: 10 }, 'inbound', 25, 5000)).toBe(0);
 });
