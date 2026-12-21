@@ -13,6 +13,9 @@ export const etaKey = (tripId: string) => `eta:${tripId}`;
 /** Redis hash of stop id to the time the bus went by, for the stops behind it. */
 export const passedKey = (tripId: string) => `passed:${tripId}`;
 
+/** Where the riders of a trip are, kept between batches and restarts. Deleted with the trip. */
+export const ridersKey = (tripId: string) => `riders:${tripId}`;
+
 /** Redis GEO set of the live buses of one route, by trip id. */
 export const liveKey = (routeId: string) => `live:${routeId}`;
 

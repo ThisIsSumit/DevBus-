@@ -72,7 +72,8 @@ export const busEtaUpdate = busEta.extend({
 export type BusEtaUpdate = z.infer<typeof busEtaUpdate>;
 
 /** How full riders say the bus is, as in "How full is it?" on the report sheet. */
-export const fullness = z.enum(['seatsFree', 'standing', 'packed']);
+export const FULLNESS = ['seatsFree', 'standing', 'packed'] as const;
+export const fullness = z.enum(FULLNESS);
 export type Fullness = z.infer<typeof fullness>;
 
 export const tripStatusChange = z.object({
@@ -89,8 +90,10 @@ export const liveBus = z.object({
   scheduledTripId: z.string().min(1),
   direction,
   status: z.enum(['live', 'delayed']),
-  /** null until a rider has told. */
+  /** How full riders said it is, in the last 45 minutes. null until someone has told. */
   fullness: fullness.nullable(),
+  /** A rider has said it broke down, in the last hour. */
+  breakdown: z.boolean().default(false),
   position: busPosition,
   /** Stops ahead, as in bus.eta. */
   etas: busEta.shape.etas,
@@ -132,9 +135,12 @@ export const routeLive = z.object({
 });
 export type RouteLive = z.infer<typeof routeLive>;
 
+/** A rider told how full a bus is, or that it broke down. Cancelled buses come as trip.status. */
 export const tripReport = z.object({
   tripId,
   type: z.enum(['crowded', 'breakdown']),
+  /** Only for crowded. */
+  fullness: fullness.nullable(),
 });
 export type TripReport = z.infer<typeof tripReport>;
 

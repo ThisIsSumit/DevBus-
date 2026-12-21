@@ -18,6 +18,8 @@ export const locationPoint = z.object({
   heading: heading.nullable(),
   /** 0 to 1. Null when the phone cannot tell. */
   battery: z.number().min(0).max(1).nullable(),
+  /** Android says a mock-location app made it. Such a point counts as untrusted. */
+  mocked: z.boolean().default(false),
 });
 export type LocationPoint = z.infer<typeof locationPoint>;
 

@@ -67,5 +67,7 @@ export const pushData = z.discriminatedUnion('kind', [
   }),
   /** A repeating alert whose bus nobody shares: from the timetable, so there is no bus to open. */
   z.object({ kind: z.literal('weekly'), alertId: z.string().min(1), stopId: z.string().min(1) }),
+  /** "Are you on this bus?": the rider's phone is far from where the others put it. */
+  z.object({ kind: z.literal('onBus'), tripId: z.string().min(1) }),
 ]);
 export type PushData = z.infer<typeof pushData>;

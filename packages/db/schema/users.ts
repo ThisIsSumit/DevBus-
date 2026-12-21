@@ -1,5 +1,5 @@
-import { USER_ROLES } from '@devbus/shared';
-import { index, pgEnum, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
+import { FIRST_TRUST, USER_ROLES } from '@devbus/shared';
+import { index, pgEnum, pgTable, primaryKey, real, text, uuid } from 'drizzle-orm/pg-core';
 
 import { time } from './columns';
 
@@ -12,6 +12,11 @@ export const users = pgTable('users', {
   name: text('name'),
   role: userRoleEnum('role').notNull().default('rider'),
   lang: text('lang').notNull().default('en'),
+  /**
+   * 0 to 1. Rises with trips that agree with others, falls with flagged ones. Each ride starts
+   * with it: see trip_riders.trust_score.
+   */
+  trustScore: real('trust_score').notNull().default(FIRST_TRUST),
   createdAt: time('created_at').notNull().defaultNow(),
 });
 

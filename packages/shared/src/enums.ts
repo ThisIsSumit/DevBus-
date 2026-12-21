@@ -19,6 +19,9 @@ export type TripStatus = z.infer<typeof tripStatus>;
 /** Why a trip is completed. After silence the bus may still be driving, so it can go live again. */
 export const TRIP_END_REASONS = ['last_stop', 'silence'] as const;
 
+/** Why the location worker doubted a rider. */
+export const RIDER_FLAG_REASONS = ['mock_location', 'off_bus'] as const;
+
 export const REPORT_TYPES = ['crowded', 'breakdown', 'cancelled', 'wrong_bus'] as const;
 export const reportType = z.enum(REPORT_TYPES);
 export type ReportType = z.infer<typeof reportType>;

@@ -21,3 +21,4 @@ export async function migrateDb(url: string, folder: string) {
 
 export type Db = ReturnType<typeof createDb>['db'];
 export { schema };
+export { settleHelped } from './helped';

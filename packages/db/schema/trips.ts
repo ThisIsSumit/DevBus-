@@ -1,10 +1,18 @@
-import { REPORT_TYPES, RIDER_MODES, TRIP_END_REASONS, TRIP_STATUSES } from '@devbus/shared';
+import {
+  FULLNESS,
+  REPORT_TYPES,
+  RIDER_FLAG_REASONS,
+  RIDER_MODES,
+  TRIP_END_REASONS,
+  TRIP_STATUSES,
+} from '@devbus/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -23,6 +31,8 @@ export const tripStatusEnum = pgEnum('trip_status', TRIP_STATUSES);
 export const tripEndReasonEnum = pgEnum('trip_end_reason', TRIP_END_REASONS);
 export const riderModeEnum = pgEnum('rider_mode', RIDER_MODES);
 export const reportTypeEnum = pgEnum('report_type', REPORT_TYPES);
+export const fullnessEnum = pgEnum('fullness', FULLNESS);
+export const riderFlagReasonEnum = pgEnum('rider_flag_reason', RIDER_FLAG_REASONS);
 
 /** One row per actual run of a bus. */
 export const trips = pgTable(
@@ -54,8 +64,29 @@ export const tripRiders = pgTable(
     joinedAt: time('joined_at').notNull().defaultNow(),
     leftAt: time('left_at'),
     trustScore: real('trust_score').notNull(),
+    /** Counted once the ride has ended: see packages/db/helped.ts. */
+    peopleHelped: integer('people_helped'),
   },
-  (table) => [primaryKey({ columns: [table.tripId, table.userId, table.joinedAt] })],
+  (table) => [
+    primaryKey({ columns: [table.tripId, table.userId, table.joinedAt] }),
+    index('trip_riders_user_idx').on(table.userId, table.joinedAt),
+  ],
+);
+
+/** Someone had this live bus open in the app, by the minute. */
+export const tripViews = pgTable(
+  'trip_views',
+  {
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** To the minute: one row for each minute the bus was open. */
+    viewedAt: time('viewed_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tripId, table.userId, table.viewedAt] })],
 );
 
 /**
@@ -124,14 +155,47 @@ export const stopAlerts = pgTable(
   ],
 );
 
-export const reports = pgTable('reports', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tripId: uuid('trip_id')
-    .notNull()
-    .references(() => trips.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  type: reportTypeEnum('type').notNull(),
-  createdAt: time('created_at').notNull().defaultNow(),
-});
+export const reports = pgTable(
+  'reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: reportTypeEnum('type').notNull(),
+    /** Only for crowded. */
+    fullness: fullnessEnum('fullness'),
+    createdAt: time('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    check('reports_fullness', sql`(${table.type} = 'crowded') = (${table.fullness} is not null)`),
+    // The newest of each kind, for the live buses.
+    index('reports_trip_idx').on(table.tripId, table.type, table.createdAt),
+  ],
+);
+
+/** A rider the location worker doubted on a trip, once for each reason. */
+export const riderFlags = pgTable(
+  'rider_flags',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: riderFlagReasonEnum('reason').notNull(),
+    createdAt: time('created_at').notNull().defaultNow(),
+    /** Only off_bus: what the rider answered to "Are you on this bus?". Null until they do. */
+    saidOnBus: boolean('said_on_bus'),
+    answeredAt: time('answered_at'),
+  },
+  (table) => [
+    uniqueIndex('rider_flags_once_idx').on(table.tripId, table.userId, table.reason),
+    index('rider_flags_user_idx').on(table.userId, table.createdAt),
+  ],
+);

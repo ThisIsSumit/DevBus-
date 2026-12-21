@@ -36,6 +36,34 @@
       "when": 1797826218753,
       "tag": "0004_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797851759311,
+      "tag": "0005_conductors",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797852921587,
+      "tag": "0006_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797853645543,
+      "tag": "0007_trust",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797854617123,
+      "tag": "0008_impact",
+      "breakpoints": true
     }
   ]
 }
