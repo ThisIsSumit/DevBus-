@@ -1,6 +1,7 @@
 import { REPORT_TYPES, RIDER_MODES, TRIP_END_REASONS, TRIP_STATUSES } from '@devbus/shared';
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   date,
   index,
@@ -9,6 +10,7 @@ import {
   primaryKey,
   real,
   smallint,
+  text,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -95,11 +97,30 @@ export const stopAlerts = pgTable(
       .notNull()
       .references(() => stops.id),
     minutesBefore: smallint('minutes_before').notNull(),
+    /** Also tell when the bus is 10 or more minutes late. */
+    tellIfLate: boolean('tell_if_late').notNull().default(true),
+    /** Only for a scheduled trip: the days it repeats on, 1 is Monday. */
+    daysOfWeek: smallint('days_of_week').array(),
+    /** Only for a scheduled trip, as the rider named it. */
+    label: text('label'),
+    /** The switch of a repeating alert. */
+    enabled: boolean('enabled').notNull().default(true),
+    /** Only for a trip alert: it went off. A repeating one remembers each run in Redis. */
     firedAt: time('fired_at'),
+    /** Snoozed: goes off again from then. */
+    snoozedUntil: time('snoozed_until'),
+    createdAt: time('created_at').notNull().defaultNow(),
   },
   (table) => [
     check('stop_alerts_one_trip', sql`num_nonnulls(${table.tripId}, ${table.scheduledTripId}) = 1`),
+    check(
+      'stop_alerts_days',
+      sql`(${table.scheduledTripId} is null) = (${table.daysOfWeek} is null)`,
+    ),
+    // One alert for each bus and stop: setting it again changes it.
+    uniqueIndex('stop_alerts_trip_stop_idx').on(table.userId, table.tripId, table.stopId),
     index('stop_alerts_trip_idx').on(table.tripId),
+    index('stop_alerts_scheduled_idx').on(table.scheduledTripId),
   ],
 );
 

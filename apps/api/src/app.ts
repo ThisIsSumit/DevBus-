@@ -10,6 +10,7 @@ import { healthRoute } from './health';
 import { loggerOptions } from './logger';
 import { alertRoutes } from './modules/alerts/routes';
 import { authRoutes } from './modules/auth/routes';
+import { deviceRoutes } from './modules/devices/routes';
 import { pointRoutes } from './modules/points/routes';
 import { reportRoutes } from './modules/reports/routes';
 import { routeRoutes } from './modules/routes/routes';
@@ -37,7 +38,7 @@ export async function buildApp(env: Env, sms?: SmsProvider) {
   await app.register(helmet);
   await app.register(cors, {
     origin: env.CORS_ORIGINS,
-    methods: ['GET', 'POST', 'DELETE'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     exposedHeaders: ['x-request-id'],
   });
   await app.register(dbPlugin, { url: env.DATABASE_URL });
@@ -58,6 +59,7 @@ export async function buildApp(env: Env, sms?: SmsProvider) {
       await v1.register(tripRoutes);
       await v1.register(pointRoutes);
       await v1.register(alertRoutes);
+      await v1.register(deviceRoutes);
       await v1.register(reportRoutes);
     },
     { prefix: '/v1' },

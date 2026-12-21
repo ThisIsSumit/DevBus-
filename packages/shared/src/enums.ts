@@ -22,3 +22,12 @@ export const TRIP_END_REASONS = ['last_stop', 'silence'] as const;
 export const REPORT_TYPES = ['crowded', 'breakdown', 'cancelled', 'wrong_bus'] as const;
 export const reportType = z.enum(REPORT_TYPES);
 export type ReportType = z.infer<typeof reportType>;
+
+/** The languages of the app, and of the push notifications it gets. */
+export const LANGUAGES = ['en', 'hi'] as const;
+export const language = z.enum(LANGUAGES);
+export type Language = z.infer<typeof language>;
+
+export const PLATFORMS = ['android', 'ios'] as const;
+export const platform = z.enum(PLATFORMS);
+export type Platform = z.infer<typeof platform>;

@@ -40,8 +40,8 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | stop\_passes | trip\_id, stop\_id, scheduled\_trip\_id, route\_id, passed\_at, timetable\_at | When a bus went by a stop; deleted after 30 days, as it leads to riders |
 | eta\_predictions | trip\_id, stop\_id, made\_at, predicted\_at, confidence | One ETA a minute for each stop ahead, until the bus goes by; deleted after a day |
 | eta\_accuracy | route\_id, stop\_id, confidence (high, low, scheduled), made\_at, horizon\_s, error\_s, hour\_of\_week | How far off each ETA was; anonymous, kept |
-| stop\_alerts | id, user\_id, trip\_id or scheduled\_trip\_id, stop\_id, minutes\_before, fired\_at | Alerts set by waiters |
-| devices | user\_id, push\_token, platform, updated\_at | Expo push tokens |
+| stop\_alerts | id, user\_id, trip\_id or scheduled\_trip\_id, stop\_id, minutes\_before, tell\_if\_late, days\_of\_week, label, enabled, fired\_at, snoozed\_until | Alerts set by waiters: for one bus, or for a departure on chosen days |
+| devices | user\_id, push\_token, platform, lang, updated\_at | Expo push tokens; a token belongs to whoever signed in on that phone last |
 | reports | id, trip\_id, user\_id, type (crowded, breakdown, cancelled, wrong\_bus), created\_at | Rider reports |
 
 **Live state (Redis)**
@@ -67,7 +67,10 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | POST /trips/join | Join a trip as rider or conductor (route, departure, or auto-detect) |
 | POST /trips/{id}/points | Batch upload of location points |
 | POST /trips/{id}/leave | End sharing |
-| POST /alerts, DELETE /alerts/{id} | Stop alerts |
+| GET /alerts, POST /alerts, DELETE /alerts/{id} | The rider's stop alerts: for a bus (trip), or repeating (scheduled trip and days) |
+| PATCH /alerts/{id} | Turn a repeating alert on or off |
+| POST /alerts/{id}/snooze | Go off again for that bus in a few minutes |
+| POST /devices | Register the phone's Expo push token and language |
 | POST /reports | Crowded, breakdown, cancelled, wrong bus |
 | GET /me/impact | Trips shared, people helped, streak |
 

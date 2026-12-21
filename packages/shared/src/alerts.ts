@@ -14,6 +14,7 @@ const base = z.object({
 export const tripAlert = base.extend({
   kind: z.literal('trip'),
   tripId: z.string().min(1),
+  routeId: z.string().min(1),
   firedAt: z.iso.datetime().nullable(),
 });
 export type TripAlert = z.infer<typeof tripAlert>;
@@ -32,3 +33,39 @@ export type RepeatingAlert = z.infer<typeof repeatingAlert>;
 
 export const stopAlert = z.discriminatedUnion('kind', [tripAlert, repeatingAlert]);
 export type StopAlert = z.infer<typeof stopAlert>;
+
+/** Answer of GET /alerts: the rider's own, trip alerts first. */
+export const alertList = z.object({ alerts: z.array(stopAlert) });
+export type AlertList = z.infer<typeof alertList>;
+
+/** A bus this much behind the timetable is "running late", for alerts that tell it. */
+export const LATE_ALERT_S = 10 * 60;
+
+/**
+ * What a push notification of an alert carries, to open the right screen when it is tapped, or
+ * to show the app's own alert when it comes while the app is open.
+ */
+export const pushData = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('trip'),
+    alertId: z.string().min(1),
+    /** The alert is for that departure every week, not for this bus alone. */
+    repeating: z.boolean(),
+    tripId: z.string().min(1),
+    routeId: z.string().min(1),
+    stopId: z.string().min(1),
+    minutesBefore: z.number().int().positive(),
+    tellIfLate: z.boolean(),
+    /** When the bus is expected at the stop. */
+    time: z.iso.datetime(),
+  }),
+  z.object({
+    kind: z.literal('late'),
+    alertId: z.string().min(1),
+    tripId: z.string().min(1),
+    stopId: z.string().min(1),
+  }),
+  /** A repeating alert whose bus nobody shares: from the timetable, so there is no bus to open. */
+  z.object({ kind: z.literal('weekly'), alertId: z.string().min(1), stopId: z.string().min(1) }),
+]);
+export type PushData = z.infer<typeof pushData>;

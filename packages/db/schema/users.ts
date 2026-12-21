@@ -40,6 +40,8 @@ export const devices = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     pushToken: text('push_token').notNull(),
     platform: text('platform').notNull(),
+    /** The language of the app on that phone, for the text of its notifications. */
+    lang: text('lang').notNull().default('en'),
     updatedAt: time('updated_at').notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.pushToken] })],

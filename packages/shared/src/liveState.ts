@@ -16,6 +16,21 @@ export const passedKey = (tripId: string) => `passed:${tripId}`;
 /** Redis GEO set of the live buses of one route, by trip id. */
 export const liveKey = (routeId: string) => `live:${routeId}`;
 
+/**
+ * Redis pub/sub channel of every bus.eta the location worker sends, as JSON (busEtaUpdate), for the
+ * alerts worker.
+ */
+export const ETA_CHANNEL = 'eta:updates';
+
+/** A run of the timetable: a departure on the day it runs. A live trip is one of them. */
+export const runOf = (scheduledTripId: string, serviceDate: string) =>
+  `${scheduledTripId}:${serviceDate}`;
+
+/** Set once an alert has gone off for a run, so it goes off once. Snoozing deletes it. */
+export const alertFiredKey = (alertId: string, run: string) => `alert:fired:${alertId}:${run}`;
+/** The same for "running late". */
+export const alertLateKey = (alertId: string, run: string) => `alert:late:${alertId}:${run}`;
+
 /** Reads the hash at busKey. Redis keeps every value as text, and an unknown heading as "". */
 export const busState = z.object({
   route_id: z.uuid(),

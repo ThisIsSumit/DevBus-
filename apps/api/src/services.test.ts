@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 
 import { migrateDb, schema } from '@devbus/db';
 import {
+  alertFiredKey,
+  alertList,
   busKey,
   dateOf,
   etaKey,
@@ -10,13 +12,16 @@ import {
   nearbyStop,
   passedKey,
   POINTS_STREAM,
+  repeatingAlert,
   route as routeSchema,
   routeLive,
+  runOf,
   session,
   startOfDay,
   stopArrivals,
   streamPoint,
   timetableAt,
+  tripAlert,
   type UserRole,
 } from '@devbus/shared';
 import { eq, sql } from 'drizzle-orm';
@@ -575,6 +580,161 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       // It has gone by the middle stop, and is no longer coming there.
       expect((await at(middle!)).filter((arrival) => today(arrival))).toEqual([]);
       await app.db.delete(schema.trips);
+    });
+  });
+
+  describe('alerts', () => {
+    const routeId = stableId('route TSA-TSB');
+    const [start, middle] = ['start', 'mid'].map((id) => stableId(`stop test-${id}`));
+    const early = stableId(`departure TSA-TSB outbound 08:30 ${everyDay.join()}`);
+    const { devices, routes, stopAlerts, trips, users } = schema;
+    beforeAll(() => seedRoute(app.db, road, timetable));
+    // Alerts keep their stops, which the seed tests below remove.
+    afterAll(async () => {
+      await app.db.delete(stopAlerts);
+      await app.db.delete(trips);
+    });
+
+    async function waiter() {
+      const [user] = await app.db
+        .insert(users)
+        .values({ phoneHash: crypto.randomUUID() })
+        .returning({ id: users.id });
+      const id = user!.id;
+      const headers = { authorization: `Bearer ${app.jwt.sign({ sub: id, role: 'rider' })}` };
+      const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) =>
+        app.inject({ method, url: `/v1${url}`, payload, headers });
+      const list = async () =>
+        alertList.strict().parse((await call('GET', '/alerts')).json()).alerts;
+      return { id, call, list };
+    }
+    async function liveTrip() {
+      const [trip] = await app.db
+        .insert(trips)
+        .values({ scheduledTripId: early, serviceDate: dateOf(Date.now()), status: 'live' })
+        .onConflictDoUpdate({
+          target: [trips.scheduledTripId, trips.serviceDate],
+          set: { status: 'live', endReason: null },
+        })
+        .returning({ id: trips.id });
+      return trip!.id;
+    }
+
+    it('sets one alert for a bus and stop, changes it, and deletes it', async () => {
+      const a = await waiter();
+      const tripId = await liveTrip();
+      const set = (body: object) => a.call('POST', '/alerts', { tripId, stopId: middle, ...body });
+
+      const first = tripAlert.strict().parse((await set({ minutesBefore: 5 })).json());
+      expect(first).toEqual({
+        kind: 'trip',
+        id: expect.any(String),
+        tripId,
+        routeId,
+        stopId: middle,
+        minutesBefore: 5,
+        tellIfLate: true,
+        firedAt: null,
+      });
+      await app.db.update(stopAlerts).set({ firedAt: new Date() });
+      const second = (await set({ minutesBefore: 10, tellIfLate: false })).json();
+      expect(second).toMatchObject({ id: first.id, minutesBefore: 10, tellIfLate: false });
+      // Set again, it goes off again.
+      expect(second.firedAt).toBeNull();
+      expect(await a.list()).toEqual([second]);
+
+      expect((await a.call('DELETE', `/alerts/${first.id}`)).statusCode).toBe(204);
+      expect((await a.call('DELETE', `/alerts/${first.id}`)).statusCode).toBe(204);
+      expect(await a.list()).toEqual([]);
+    });
+
+    it('refuses a stop off the route, a bus that has ended, and a guest', async () => {
+      const a = await waiter();
+      const tripId = await liveTrip();
+      const status = async (body: object) =>
+        (await a.call('POST', '/alerts', { minutesBefore: 5, ...body })).statusCode;
+      expect(await status({ tripId, stopId: crypto.randomUUID() })).toBe(400);
+      expect(await status({ tripId: crypto.randomUUID(), stopId: middle })).toBe(404);
+      expect(await status({ tripId, stopId: middle, minutesBefore: 0 })).toBe(400);
+      expect(await status({ scheduledTripId: early, stopId: middle })).toBe(400);
+      await app.db
+        .update(trips)
+        .set({ status: 'completed', endReason: 'last_stop' })
+        .where(eq(trips.id, tripId));
+      expect(await status({ tripId, stopId: middle })).toBe(404);
+
+      const guest = await app.inject({ method: 'POST', url: '/v1/alerts', payload: {} });
+      expect(guest.statusCode).toBe(401);
+    });
+
+    it('repeats an alert on the days asked, with the time its bus comes, and turns it off', async () => {
+      const a = await waiter();
+      const body = {
+        scheduledTripId: early,
+        stopId: middle,
+        minutesBefore: 10,
+        daysOfWeek: [5, 1, 1],
+      };
+      const created = repeatingAlert.strict().parse((await a.call('POST', '/alerts', body)).json());
+      const [route] = await app.db.select().from(routes).where(eq(routes.id, routeId));
+      // The middle stop is 2.2 km on: 08:33 at 35 km/h.
+      expect(created).toMatchObject({ time: '08:33', daysOfWeek: [1, 5], label: route!.nameEn });
+      expect(created.enabled).toBe(true);
+
+      const off = await a.call('PATCH', `/alerts/${created.id}`, { enabled: false });
+      expect(off.json()).toMatchObject({ id: created.id, enabled: false });
+      expect(await a.list()).toEqual([{ ...created, enabled: false }]);
+
+      const named = await a.call('POST', '/alerts', { ...body, label: 'To B, morning' });
+      expect(named.json()).toMatchObject({ label: 'To B, morning' });
+
+      // Nobody else sees, changes or deletes them.
+      const b = await waiter();
+      expect(await b.list()).toEqual([]);
+      expect((await b.call('PATCH', `/alerts/${created.id}`, { enabled: true })).statusCode).toBe(
+        404,
+      );
+      await b.call('DELETE', `/alerts/${created.id}`);
+      expect(await a.list()).toHaveLength(2);
+    });
+
+    it('snoozes an alert that went off, so it can go off again for that bus', async () => {
+      const a = await waiter();
+      const tripId = await liveTrip();
+      const { id } = (
+        await a.call('POST', '/alerts', { tripId, stopId: start, minutesBefore: 5 })
+      ).json();
+      const fired = alertFiredKey(id, runOf(early, dateOf(Date.now())));
+      await app.redis.set(fired, '1');
+
+      const snoozed = await a.call('POST', `/alerts/${id}/snooze`, { tripId, minutes: 2 });
+      expect(Date.parse(snoozed.json().snoozedUntil) - Date.now()).toBeCloseTo(2 * 60_000, -4);
+      expect(await app.redis.exists(fired)).toBe(0);
+      const [row] = await app.db.select().from(stopAlerts).where(eq(stopAlerts.id, id));
+      expect(row?.snoozedUntil).not.toBeNull();
+
+      const b = await waiter();
+      const theirs = await b.call('POST', `/alerts/${id}/snooze`, { tripId, minutes: 2 });
+      expect(theirs.statusCode).toBe(404);
+    });
+
+    it('keeps the push token of each phone, for whoever signed in on it last', async () => {
+      const [a, b] = [await waiter(), await waiter()];
+      const pushToken = `ExponentPushToken[${crypto.randomUUID()}]`;
+      const register = (who: typeof a, lang = 'en') =>
+        who.call('POST', '/devices', { pushToken, platform: 'android', lang });
+      expect((await register(a)).statusCode).toBe(204);
+      expect((await register(a, 'hi')).statusCode).toBe(204);
+      const owners = () => app.db.select().from(devices).where(eq(devices.pushToken, pushToken));
+      expect(await owners()).toMatchObject([{ userId: a.id, lang: 'hi', platform: 'android' }]);
+      await register(b);
+      expect(await owners()).toMatchObject([{ userId: b.id, lang: 'en' }]);
+      const wrong = await a.call('POST', '/devices', {
+        pushToken: 'abc',
+        platform: 'android',
+        lang: 'en',
+      });
+      expect(wrong.statusCode).toBe(400);
     });
   });
 

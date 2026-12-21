@@ -13,6 +13,13 @@ export function timetableAt(day: number, departTime: string, metres: number) {
   return day + (hours * 60 + minutes) * 60_000 + rideMs(metres);
 }
 
+/** "08:42": when the timetable brings the bus `metres` past its first stop, India time. */
+export function clockAt(departTime: string, metres: number) {
+  const minutes = Math.floor(timetableAt(0, departTime, metres) / 60_000) % (24 * 60);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
 /** Runs of a departure needed before its usual delay is believed. */
 export const DELAY_SAMPLES = 3;
 
