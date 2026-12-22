@@ -26,7 +26,9 @@ import {
   startOfDay,
   stopArrivals,
   streamPoint,
+  timetable as timetableSchema,
   timetableAt,
+  timetableAtStop,
   tripAlert,
   type UserRole,
   weekday,
@@ -221,6 +223,46 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
         .set({ expiresAt: new Date(Date.now() - 1000) })
         .where(eq(schema.sessions.userId, sub));
       expect(answer(await refresh(refreshToken))).toBe('401 unauthorized');
+    });
+
+    it('gives a rider all their data, without tokens and without anyone else’s', async () => {
+      const [me, other] = [await signIn(), await signIn()];
+      const { devices, locationPoints } = schema;
+      const tripId = crypto.randomUUID();
+      for (const { sub: userId } of [me, other]) {
+        await app.db.insert(locationPoints).values({
+          tripId,
+          userId,
+          recordedAt: new Date(),
+          location: { lng: 76.5, lat: 31.5 },
+          accuracyM: 8,
+        });
+        await app.db
+          .insert(devices)
+          .values({ userId, pushToken: `ExponentPushToken[${userId}]`, platform: 'android' });
+      }
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/me/export',
+        headers: { authorization: `Bearer ${me.accessToken}` },
+      });
+      expect(response.statusCode).toBe(200);
+      const data = response.json();
+      expect(data.account.id).toBe(me.sub);
+      expect(data.locationPoints).toEqual([
+        expect.objectContaining({ tripId, lng: 76.5, lat: 31.5, accuracyM: 8 }),
+      ]);
+      expect(data.phones).toEqual([expect.objectContaining({ platform: 'android' })]);
+      expect(data.signIns).toHaveLength(1);
+      // Secrets stay on the server, and nothing of the other rider leaves it.
+      for (const secret of [
+        'ExponentPushToken',
+        'phoneHash',
+        'tokenHash',
+        me.refreshToken,
+        other.sub,
+      ])
+        expect(response.body).not.toContain(secret);
     });
 
     it('deletes the account and every point, and nobody else’s', async () => {
@@ -420,6 +462,26 @@ describe.skipIf(!TEST_DATABASE_URL || !TEST_REDIS_URL)('with PostgreSQL and Redi
       });
       expect(route?.stops.map(({ id }) => id)).toEqual([start, middle, end]);
       expect((await get(`/routes/${routeId}`)).json()).toEqual(route);
+    });
+
+    it('gives the whole timetable, from which the phone finds the same buses as the server', async () => {
+      const { departures } = timetableSchema.strict().parse((await get('/timetable')).json());
+      const ours = departures.filter((departure) => departure.routeId === routeId);
+      expect(ours.map(({ direction, departTime }) => `${departTime} ${direction}`)).toEqual([
+        '08:30 outbound',
+        '09:15 inbound',
+        '10:00 outbound',
+      ]);
+      expect(ours[0]).toMatchObject({ daysOfWeek: everyDay, typicalDelayS: null, delaySamples: 0 });
+
+      const routes = z.array(routeSchema).parse((await get('/routes')).json());
+      const now = Date.now();
+      const fromServer = stopArrivals.parse((await get(`/stops/${middle}/arrivals`)).json());
+      expect(timetableAtStop(middle!, routes, departures, now)).toEqual(
+        fromServer.arrivals.map(
+          ({ source: _source, confidence: _confidence, ...arrival }) => arrival,
+        ),
+      );
     });
 
     /** A live bus on today's 08:30 departure, as the location worker writes it. */

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
 

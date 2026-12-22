@@ -1,5 +1,5 @@
-import type { LiveBus } from '@devbus/shared';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { BusPosition, LiveBus } from '@devbus/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UNA_ROUTE_ID } from '../../../mocks/ids';
 import { MockLiveService } from '../../../mocks/MockLiveService';
@@ -9,7 +9,7 @@ import { formatClock, indiaDate, minutesUntil, startOfDay, weekday } from '../..
 import { YOUR_STOP_ID } from '../../stores/mapSelection';
 
 import { isLowConfidence, nextArrivals } from './arrivals';
-import { applyEta, applyPosition, applyStatus, keepNewer } from './liveUpdates';
+import { applyEta, applyPosition, applyStatus, createUpdateGate, keepNewer } from './liveUpdates';
 import { minutesSilent } from './silence';
 
 const STOP = YOUR_STOP_ID;
@@ -126,4 +126,52 @@ it('shows a bus with fewer than two trusted riders in the low-confidence style',
   // Two sharing, but one of them doubted.
   expect(isLowConfidence(bus(2, 1))).toBe(true);
   expect(isLowConfidence(bus(2, 2))).toBe(false);
+});
+
+describe('back after a gap', () => {
+  const position = (tripId: string, distanceAlong: number, updatedAt: string) =>
+    ({ tripId, distanceAlong, updatedAt }) as BusPosition;
+  const bus = (at: BusPosition) => ({ position: at }) as LiveBus;
+
+  it('shows the buses as they are now before what was heard meanwhile', async () => {
+    let shown = [bus(position('a', 1000, '2026-01-17T03:00:00Z'))];
+    const writes: number[] = [];
+    let answer: (buses: LiveBus[]) => void = () => undefined;
+    const gate = createUpdateGate<LiveBus[]>({
+      write: (_routeId, change) => {
+        shown = change(shown);
+        writes.push(shown[0]!.position.distanceAlong);
+      },
+      refetch: () =>
+        new Promise<void>((resolve) => {
+          answer = (buses) => {
+            shown = buses;
+            resolve();
+          };
+        }),
+    });
+
+    gate.resync('route');
+    // Heard while the answer is on its way: held back, or the old bus would move a little first.
+    gate.add('route', (buses) => applyPosition(buses, position('a', 9200, '2026-01-17T04:05:20Z')));
+    gate.flush();
+    expect(writes).toEqual([]);
+
+    answer([bus(position('a', 9000, '2026-01-17T04:05:00Z'))]);
+    await vi.waitFor(() => expect(writes).toEqual([9200]));
+  });
+
+  it('still shows the updates when the answer fails', async () => {
+    const writes: string[] = [];
+    const gate = createUpdateGate<string[]>({
+      write: (routeId) => void writes.push(routeId),
+      refetch: () => Promise.reject(new TypeError('Network request failed')),
+    });
+    gate.resync('route');
+    gate.add('route', (data) => data);
+    gate.add('other', (data) => data);
+    gate.flush();
+    expect(writes).toEqual(['other']);
+    await vi.waitFor(() => expect(writes).toEqual(['other', 'route']));
+  });
 });

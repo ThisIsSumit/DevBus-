@@ -15,7 +15,7 @@ const NO_TRIPS: ScheduledArrival[] = [];
 
 /** Everything Home shows for one stop. `routeId` narrows it to one route. */
 export function useHomeData(stopId: string, routeId: string | undefined, enabled: boolean) {
-  const { data: allRoutes = NO_ROUTES } = useRoutes();
+  const { data: allRoutes = NO_ROUTES, isPending, isLoadingError, refetch } = useRoutes();
   const { data: scheduled = NO_TRIPS } = useScheduledArrivals(stopId);
   const now = useNow(REFRESH_MS);
 
@@ -26,6 +26,11 @@ export function useHomeData(stopId: string, routeId: string | undefined, enabled
   const visible = routeId ? routes.filter((route) => route.id === routeId) : routes;
   return {
     now,
+    /** Neither on the phone nor fetched yet. */
+    loading: isPending,
+    /** Nothing on the phone, and the server did not answer. */
+    failed: isLoadingError,
+    retry: () => void refetch(),
     stop: stopOf(routes, stopId),
     yourStop: stopOf(allRoutes, YOUR_STOP_ID),
     yourRoutes: routesThrough(allRoutes, YOUR_STOP_ID),

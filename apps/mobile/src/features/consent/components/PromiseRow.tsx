@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { IconTile, type IconName } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, type } from '@/theme/tokens';
 

@@ -15,9 +15,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import '@/i18n';
+import { BehindSheets } from '@/components/ui/ScreenReaderLayer';
 import { AlertCenter } from '@/features/alerts/components/AlertCenter';
+import { OfflineCenter } from '@/features/offline/components/OfflineCenter';
+import { OfflineFrame } from '@/features/offline/components/OfflineFrame';
 import { OnBusDialog } from '@/features/sharing/components/OnBusDialog';
 import { SharingCenter } from '@/features/sharing/components/SharingCenter';
 import { queryClient } from '@/lib/queryClient';
@@ -41,6 +45,7 @@ if (__DEV__) {
 }
 
 export default function RootLayout() {
+  const reduceMotion = useReducedMotion();
   const [loaded, error] = useFonts({
     BricolageGrotesque_800ExtraBold,
     Manrope_400Regular,
@@ -66,10 +71,25 @@ export default function RootLayout() {
         <BottomSheetModalProvider>
           {/* Paper screens need dark icons. Pine and ink screens set "light" themselves. */}
           <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false, contentStyle: styles.screen }} />
-          <AlertCenter />
-          <SharingCenter />
-          <OnBusDialog />
+          <OfflineFrame>
+            <BehindSheets>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: styles.screen,
+                  // With Reduce Motion on, screens fade instead of sliding.
+                  animation: reduceMotion ? 'fade' : 'ios_from_right',
+                }}
+              >
+                {/* Its card grows out of the row that was tapped, so the screen only fades in. */}
+                <Stack.Screen name="bus/[tripId]" options={{ animation: 'fade' }} />
+              </Stack>
+            </BehindSheets>
+            <AlertCenter />
+            <SharingCenter />
+            <OnBusDialog />
+            <OfflineCenter />
+          </OfflineFrame>
         </BottomSheetModalProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

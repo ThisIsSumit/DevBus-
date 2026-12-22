@@ -82,6 +82,11 @@ describe('errors', () => {
     expect(error).toMatchObject({ status: 401, code: 'unauthorized' });
   });
 
+  it('gives nobody’s data without a token', async () => {
+    const error = await failing({ method: 'GET', url: '/v1/me/export' });
+    expect(error).toMatchObject({ status: 401, code: 'unauthorized' });
+  });
+
   it('refuses location points without a token', async () => {
     const url = `/v1/trips/${tripId}/points`;
     const error = await failing({ method: 'POST', url, payload: { points: [] } });

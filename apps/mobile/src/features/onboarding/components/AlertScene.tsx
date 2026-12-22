@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedProps,
   useReducedMotion,
@@ -10,6 +11,8 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { PopIn, RollingNumber, Wiggle } from '@/components/motion';
 import { Icon } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import { typeFor } from '@/theme/hindi';
 import { durations, timings } from '@/theme/motion';
 import { colors, radii, type } from '@/theme/tokens';
 
@@ -27,6 +30,8 @@ const BUBBLE_AT = durations.countdown;
 const BELL_AT = BUBBLE_AT + durations.popOut + durations.popSettle;
 
 export function AlertScene({ playing }: SceneProps) {
+  const { t } = useTranslation();
+  const leave = t('onboarding.scene.leaveAt', { clock: '09:35' });
   return (
     <View style={SCENE}>
       <View style={styles.card}>
@@ -36,7 +41,7 @@ export function AlertScene({ playing }: SceneProps) {
           </Svg>
           {playing ? <Countdown /> : null}
         </View>
-        <Text style={styles.leave}>Leave home at 09:35</Text>
+        <Text style={[typeFor(type.label, leave), styles.leave]}>{leave}</Text>
       </View>
       {playing ? <AlertBubble /> : null}
     </View>
@@ -44,6 +49,8 @@ export function AlertScene({ playing }: SceneProps) {
 }
 
 function Countdown() {
+  const { t } = useTranslation();
+  const away = t('onboarding.scene.away');
   const reduceMotion = useReducedMotion();
   const left = useSharedValue(reduceMotion ? LEFT : 1);
   const [step, setStep] = useState(reduceMotion ? MINUTES.length - 1 : 0);
@@ -77,7 +84,7 @@ function Countdown() {
         />
       </Svg>
       <RollingNumber value={MINUTES[step] ?? 5} style={styles.minutes} />
-      <Text style={styles.away}>min away</Text>
+      <Text style={[typeFor(type.label, away), styles.away]}>{away}</Text>
     </>
   );
 }
@@ -96,6 +103,9 @@ function RingCircle({ color }: { color: string }) {
 }
 
 function AlertBubble() {
+  const { t } = useTranslation();
+  const title = t('onboarding.scene.busFrom');
+  const detail = t('onboarding.scene.fromStop', { n: 5 });
   const [ringing, setRinging] = useState(false);
 
   useEffect(() => {
@@ -111,8 +121,8 @@ function AlertBubble() {
         </Wiggle>
       </View>
       <View>
-        <Text style={styles.bubbleTitle}>Bus from Una</Text>
-        <Text style={styles.bubbleText}>5 min from your stop</Text>
+        <Text style={[typeFor(bubbleTitle, title), styles.bubbleColor]}>{title}</Text>
+        <Text style={[typeFor(bubbleText, detail), styles.bubbleTextColor]}>{detail}</Text>
       </View>
     </PopIn>
   );
@@ -141,8 +151,8 @@ const styles = StyleSheet.create({
   ringTrack: { position: 'absolute', left: 0, top: 0 },
   ringArc: { position: 'absolute', left: 0, top: 0, transform: [{ rotate: '-90deg' }] },
   minutes: { ...type.ringMinutes, color: colors.ink },
-  away: { ...type.label, color: colors.muted },
-  leave: { ...type.label, marginTop: 12, color: colors.muted },
+  away: { color: colors.muted },
+  leave: { marginTop: 12, color: colors.muted },
   bubble: {
     position: 'absolute',
     right: 0,
@@ -164,11 +174,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.saffron,
   },
-  bubbleTitle: { ...type.link, lineHeight: 17, color: colors.surface },
-  bubbleText: {
-    ...type.stopTime,
-    lineHeight: 17,
-    letterSpacing: -0.1,
-    color: colors.onInkMuted,
-  },
+  bubbleColor: { color: colors.surface },
+  bubbleTextColor: { color: colors.onInkMuted },
 });
+
+const bubbleTitle = { ...type.link, lineHeight: 17 };
+const bubbleText = { ...type.stopTime, lineHeight: 17, letterSpacing: -0.1 };

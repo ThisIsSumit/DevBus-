@@ -3,6 +3,8 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { storage } from '@/lib/mmkv';
 
+import { isNetworkError } from '../../lib/connectivity';
+
 import { alertsService } from './api';
 import { parseAlerts, type SavedAlert } from './savedAlert';
 
@@ -91,11 +93,32 @@ export function snoozeOnServer(serverId: string, tripId: string, minutes: number
 export function removeTripAlert(place: Place) {
   const serverId = findTripAlert(place)?.serverId;
   forgetTripAlert(place);
-  if (serverId) {
-    alertsService
-      .deleteAlert(serverId)
-      .catch((error: unknown) => console.warn('Could not delete the alert', error));
+  if (serverId) deleteOnServer(serverId);
+}
+
+const DELETES_KEY = 'tripAlertDeletes';
+
+/** Server ids of alerts removed without a network: the server would push for them all the same. */
+function waitingDeletes(): string[] {
+  try {
+    const ids: unknown = JSON.parse(storage.getString(DELETES_KEY) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
   }
+}
+
+function deleteOnServer(serverId: string) {
+  const keep = (ids: string[]) => storage.set(DELETES_KEY, JSON.stringify(ids));
+  alertsService
+    .deleteAlert(serverId)
+    .then(() => keep(waitingDeletes().filter((id) => id !== serverId)))
+    .catch((error: unknown) => {
+      // Tried again when the network is back. Any other answer will not change by asking again.
+      if (isNetworkError(error)) keep([...new Set([...waitingDeletes(), serverId])]);
+      else keep(waitingDeletes().filter((id) => id !== serverId));
+      console.warn('Could not delete the alert', error);
+    });
 }
 
 /** From the phone only: its bus has gone. */
@@ -103,6 +126,12 @@ export function forgetTripAlert(place: Place) {
   useTripAlerts.setState(({ alerts }) => ({
     alerts: alerts.filter((alert) => !isFor(place)(alert)),
   }));
+}
+
+/** When the account is deleted. Their reminders go with them: see useTripReminders. */
+export function forgetAllTripAlerts() {
+  useTripAlerts.setState({ alerts: [] });
+  storage.remove(DELETES_KEY);
 }
 
 export const findTripAlert = (place: Place) => useTripAlerts.getState().alerts.find(isFor(place));
@@ -120,11 +149,15 @@ async function upload(alert: SavedAlert) {
   }
 }
 
-/** Alerts still to come that the server does not have yet, as when they were set offline. */
+/**
+ * Alerts still to come that the server does not have yet, as when they were set offline, and those
+ * removed offline that it still has.
+ */
 export function uploadWaiting() {
   for (const alert of useTripAlerts.getState().alerts) {
     if (!alert.serverId && alert.firedAt === null && !alert.snoozedUntil) void upload(alert);
   }
+  waitingDeletes().forEach(deleteOnServer);
 }
 
 export function changeTripAlert(

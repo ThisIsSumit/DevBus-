@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
 
+import { AuthError } from './api/authError';
+
+import en from '../../i18n/en.json';
+import { errorProblem } from './errorMessage';
 import { nextCode } from './otpCode';
 import { formatPhone, phoneProblem, toDigits } from './phoneNumber';
 
@@ -18,9 +22,16 @@ it('adds the space after five digits only when more follow', () => {
 });
 
 it('explains what is wrong with a number', () => {
-  expect(phoneProblem('5')).toMatch(/start with/);
-  expect(phoneProblem('98765')).toMatch(/10 digits/);
+  expect(en.auth.problem[phoneProblem('') ?? 'empty']).toMatch(/mobile number/);
+  expect(en.auth.problem[phoneProblem('5') ?? 'empty']).toMatch(/start with/);
+  expect(en.auth.problem[phoneProblem('98765') ?? 'empty']).toMatch(/10 digits/);
   expect(phoneProblem('9876543210')).toBeNull();
+});
+
+it('tells a wrong code from a lost connection', () => {
+  expect(en.auth.problem[errorProblem(new AuthError('wrongCode'))]).toMatch(/isn’t right/);
+  expect(en.auth.problem[errorProblem(new AuthError('tooManyTries'))]).toMatch(/Too many/);
+  expect(en.auth.problem[errorProblem(new TypeError('Network request failed'))]).toMatch(/connect/);
 });
 
 it('takes a pasted code out of a message, replacing what was typed', () => {

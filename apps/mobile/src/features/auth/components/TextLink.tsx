@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
+import { Pressable, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 
+import { Text } from '@/components/ui/Text';
 import { colors, minTouchTarget } from '@/theme/tokens';
 
 type TextLinkProps = {

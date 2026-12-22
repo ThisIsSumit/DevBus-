@@ -1,7 +1,8 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, type } from '@/theme/tokens';
 

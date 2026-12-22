@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { PinMark } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { springs } from '@/theme/motion';
 import { colors, radii, space, type } from '@/theme/tokens';

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { PulseRing } from '@/components/motion';
 import { IconButton } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { minutesSilent } from '@/features/tracking/silence';
 import { useNow } from '@/hooks/useNow';
 import { typeFor } from '@/theme/hindi';

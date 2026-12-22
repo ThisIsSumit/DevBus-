@@ -1,6 +1,7 @@
 import { routeLive, type LiveBus, type Room, type ServerToClientEvents } from '@devbus/shared';
 
 import { api } from '../../../lib/api';
+import { markOnline } from '../../../lib/connectivity';
 import type { BusSocket } from '../../../lib/socket';
 
 import type { LiveListener, LiveService } from './liveService';
@@ -67,6 +68,8 @@ export class SocketLiveService implements LiveService {
   private open() {
     const socket = this.createSocket();
     socket.on('connect', () => {
+      // First, so the buses that the listeners ask for are not held back as offline.
+      markOnline();
       this.returning = false;
       for (const room of this.rooms.keys()) socket.emit('subscribe', room);
       this.tell((listener) => listener.missed?.());

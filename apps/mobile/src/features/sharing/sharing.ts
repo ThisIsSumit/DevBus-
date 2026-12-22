@@ -183,6 +183,15 @@ export async function endSharing(reason: EndReason | 'rider') {
   return true;
 }
 
+/** Starts the running GPS again with the settings as they are now, such as the battery saver. */
+export async function refreshGps() {
+  if (!(await isGpsOn().catch(() => false))) return;
+  const share = runningShare();
+  if (share && !share.paused && !share.replay)
+    await startGps(sharingNotice()).catch(() => undefined);
+  else if (!share) await idle();
+}
+
 /** With nothing shared: the GPS goes off, unless something watches between trips. */
 async function idle() {
   const notice = watcher?.notice();

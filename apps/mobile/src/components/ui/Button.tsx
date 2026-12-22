@@ -1,10 +1,11 @@
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AnimatedPressable, usePressScale } from '@/components/motion';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, space, type } from '@/theme/tokens';
 
 import { Icon, type IconName } from './Icon';
+import { Text } from './Text';
 
 const variants = {
   primary: { background: colors.pine, label: colors.surface, border: colors.pine },

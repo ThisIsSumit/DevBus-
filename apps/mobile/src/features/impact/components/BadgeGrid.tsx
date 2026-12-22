@@ -1,10 +1,11 @@
 import type { Badge } from '@devbus/shared';
 import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { PopIn } from '@/components/motion';
 import { Icon, type IconName } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';

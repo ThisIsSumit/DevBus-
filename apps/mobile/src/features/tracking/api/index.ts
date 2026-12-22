@@ -10,6 +10,13 @@ const service = new SocketLiveService(createSocket);
 service.setActive(AppState.currentState !== 'background');
 AppState.addEventListener('change', (state) => service.setActive(state !== 'background'));
 
-export const liveService: LiveService = service;
+type Simulated = typeof import('@/features/profiling/SimulatedLiveService');
+
+/** Profiling builds drive ten made-up buses instead. Other builds leave that code out. */
+export const liveService: LiveService =
+  process.env.EXPO_PUBLIC_PROFILE === '1'
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      new (require('@/features/profiling/SimulatedLiveService') as Simulated).SimulatedLiveService()
+    : service;
 
 export type { LiveListener, LiveService } from './liveService';

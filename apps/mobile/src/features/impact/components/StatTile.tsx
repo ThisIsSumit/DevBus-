@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { CountUp } from '@/components/motion';
+import { Text } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, type } from '@/theme/tokens';
 

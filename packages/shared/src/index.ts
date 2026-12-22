@@ -12,4 +12,5 @@ export * from './requests';
 export * from './ride';
 export * from './routes';
 export * from './time';
+export * from './timetable';
 export * from './trust';

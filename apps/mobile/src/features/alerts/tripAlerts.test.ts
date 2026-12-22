@@ -13,8 +13,13 @@ const server = vi.hoisted(() => ({
   deleted: [] as string[],
 }));
 
+const kept = vi.hoisted(() => new Map<string, string>());
 vi.mock('@/lib/mmkv', () => ({
-  storage: { getString: () => undefined, getBoolean: () => undefined, set: () => undefined },
+  storage: {
+    getString: (key: string) => (key === 'tripAlertDeletes' ? kept.get(key) : undefined),
+    getBoolean: () => undefined,
+    set: (key: string, value: string) => void kept.set(key, value),
+  },
 }));
 vi.mock('expo-constants', () => ({ default: {} }));
 vi.mock('expo-notifications', () => ({}));
@@ -27,7 +32,10 @@ vi.mock('./api', () => ({
       return { kind: 'trip', id: `server-${server.saved.length}` };
     },
     snoozeAlert: async (id: string, body: object) => void server.snoozed.push({ id, ...body }),
-    deleteAlert: async (id: string) => void server.deleted.push(id),
+    deleteAlert: async (id: string) => {
+      if (!server.online) throw new TypeError('Network request failed');
+      server.deleted.push(id);
+    },
   },
 }));
 
@@ -77,6 +85,24 @@ it('saves alerts set offline once the app is back', async () => {
   uploadWaiting();
   await settle();
   expect(findTripAlert(place)?.serverId).toBe('server-1');
+});
+
+it('deletes on the server once the app is back an alert removed offline, which would still ring', async () => {
+  setTripAlert(wanted);
+  await settle();
+  server.online = false;
+  removeTripAlert(place);
+  await settle();
+  expect(server.deleted).toEqual([]);
+
+  server.online = true;
+  uploadWaiting();
+  await settle();
+  expect(server.deleted).toEqual(['server-1']);
+  // Only once.
+  uploadWaiting();
+  await settle();
+  expect(server.deleted).toEqual(['server-1']);
 });
 
 const push: Extract<PushData, { kind: 'trip' }> = {

@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { TabBar, type TabKey } from '@/components/ui';
 
@@ -12,9 +13,10 @@ const routeOf = {
 const keys = Object.keys(routeOf) as TabKey[];
 
 export default function TabsLayout() {
+  const reduceMotion = useReducedMotion();
   return (
     <Tabs
-      screenOptions={{ headerShown: false }}
+      screenOptions={{ headerShown: false, animation: reduceMotion ? 'none' : 'fade' }}
       tabBar={({ state, navigateToTab }) => {
         const current = state.routes[state.index]?.name;
         return (

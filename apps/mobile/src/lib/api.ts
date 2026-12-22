@@ -1,10 +1,13 @@
 import { errorBody, session, type ErrorCode, type Session } from '@devbus/shared';
 import type { z } from 'zod';
 
+import { isNetworkError, markOffline, markOnline } from './connectivity';
 import { clearSession, getSession, saveSession } from './session';
 
 /** A weak network can leave a request hanging for minutes. */
 const PATIENCE_MS = 15_000;
+/** Asking whether the server is there again needs no patience: it asks again soon. */
+const PROBE_MS = 5000;
 
 export class ApiError extends Error {
   constructor(
@@ -30,15 +33,22 @@ export async function api<Schema extends z.ZodType>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PATIENCE_MS);
   try {
-    const response = await fetch(baseUrl() + path, {
-      method,
-      headers: {
-        ...(body === undefined ? null : { 'Content-Type': 'application/json' }),
-        ...(token ? { Authorization: `Bearer ${token}` } : null),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    });
+    let response: Response;
+    try {
+      response = await fetch(baseUrl() + path, {
+        method,
+        headers: {
+          ...(body === undefined ? null : { 'Content-Type': 'application/json' }),
+          ...(token ? { Authorization: `Bearer ${token}` } : null),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (isNetworkError(error)) markOffline();
+      throw error;
+    }
+    markOnline();
     if (!response.ok) throw await readError(response);
     return schema.parse(response.status === 204 ? undefined : await response.json());
   } finally {
@@ -106,6 +116,21 @@ const isSignedOut = (error: unknown) => error instanceof ApiError && error.statu
 async function readError(response: Response) {
   const { data } = errorBody.safeParse(await response.json().catch(() => undefined));
   return new ApiError(response.status, data?.error.code, data?.error.message);
+}
+
+/** Whether the server answers at all, whatever it says. Never fails. */
+export async function reachesServer() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_MS);
+  try {
+    await fetch(`${baseUrl()}/health`, { signal: controller.signal });
+    markOnline();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Set in apps/mobile/.env. On a phone, use the computer's network address, not localhost. */

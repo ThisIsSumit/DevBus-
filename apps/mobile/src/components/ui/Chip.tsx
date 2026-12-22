@@ -1,9 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable, PulseRing, usePressScale } from '@/components/motion';
+import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 const FILTER_HEIGHT = 36;
 const MEDIUM_HEIGHT = 38;
@@ -11,21 +14,27 @@ const DOT = 6;
 
 type FilterChipProps = {
   label: string;
+  /** Given, the chip is one choice of a radiogroup. Left out, it is a plain button. */
   selected?: boolean;
   /** md is the larger chip of recent searches. */
   size?: 'sm' | 'md';
   onPress: () => void;
 };
 
-export function FilterChip({ label, selected = false, size = 'sm', onPress }: FilterChipProps) {
+export function FilterChip({ label, selected, size = 'sm', onPress }: FilterChipProps) {
   const press = usePressScale();
   const medium = size === 'md';
+  const choice = selected !== undefined;
   return (
     <AnimatedPressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityRole={choice ? 'radio' : 'button'}
+      accessibilityState={choice ? { checked: selected } : undefined}
       hitSlop={(minTouchTarget - (medium ? MEDIUM_HEIGHT : FILTER_HEIGHT)) / 2}
-      onPress={onPress}
+      onPress={() => {
+        // A choice among several, like a tab.
+        if (choice && !selected) haptics.selection();
+        onPress();
+      }}
       {...press.handlers}
       style={[
         styles.filter,
@@ -74,13 +83,14 @@ export function LiveBadge({ count, dot = true }: LiveBadgeProps) {
 
 /** For a bus shared by one rider, e.g. label "LIVE · ~18 min". */
 export function LowConfidenceBadge({ label }: { label: string }) {
+  const { t } = useTranslation();
   return (
     <View
       accessible
-      accessibilityLabel={`${label}, low confidence`}
+      accessibilityLabel={t('badge.lowConfidence', { label })}
       style={[styles.badge, styles.low]}
     >
-      <Text style={styles.liveLabel}>{label}</Text>
+      <Text style={[typeFor(type.badge, label), styles.liveColor]}>{label}</Text>
     </View>
   );
 }
@@ -196,7 +206,6 @@ const styles = StyleSheet.create({
   live: { backgroundColor: colors.sand },
   dot: { width: DOT, height: DOT, borderRadius: radii.pill, backgroundColor: colors.liveDot },
   liveColor: { color: colors.liveText },
-  liveLabel: { ...type.badge, color: colors.liveText },
   low: {
     paddingHorizontal: space[2],
     borderWidth: 1,

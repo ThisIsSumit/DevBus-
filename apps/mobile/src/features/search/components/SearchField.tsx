@@ -1,8 +1,9 @@
 import { useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
+import { StyleSheet, View, type TextInputInstance } from 'react-native';
 
 import { Icon, IconButton } from '@/components/ui';
+import { TextInput } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, type } from '@/theme/tokens';
 

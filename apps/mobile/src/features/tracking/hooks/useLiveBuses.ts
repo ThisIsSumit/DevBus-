@@ -8,7 +8,14 @@ import {
 import { useEffect } from 'react';
 
 import { liveService } from '../api';
-import { applyEta, applyPosition, applyReport, applyStatus, keepNewer } from '../liveUpdates';
+import {
+  applyEta,
+  applyPosition,
+  applyReport,
+  applyStatus,
+  createUpdateGate,
+  keepNewer,
+} from '../liveUpdates';
 
 /** Events arrive in bursts, two for every bus. Shown together, they cost one redraw instead of many. */
 const BURST_MS = 100;
@@ -49,25 +56,23 @@ function useLiveQueries<Combined>(
 
   useEffect(() => {
     if (!enabled) return;
-    const waiting = new Map<string, Change[]>();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const gate = createUpdateGate<LiveBus[]>({
+      write: (routeId, change) =>
+        client.setQueryData<LiveBus[]>(liveKey(routeId), (buses) => buses && change(buses)),
+      refetch: (routeId) => client.refetchQueries({ queryKey: liveKey(routeId) }),
+      batch: notifyManager.batch,
+    });
     const apply = () => {
       timer = undefined;
-      notifyManager.batch(() => {
-        for (const [routeId, changes] of waiting) {
-          client.setQueryData<LiveBus[]>(
-            liveKey(routeId),
-            (buses) => buses && changes.reduce((current, change) => change(current), buses),
-          );
-        }
-      });
-      waiting.clear();
+      gate.flush();
     };
+    const resync = gate.resync;
 
     const leave = routeIds.map((routeId) => {
       const key = liveKey(routeId);
       const update = (change: Change) => {
-        waiting.set(routeId, [...(waiting.get(routeId) ?? []), change]);
+        gate.add(routeId, change);
         timer ??= setTimeout(apply, BURST_MS);
       };
 
@@ -84,11 +89,11 @@ function useLiveQueries<Combined>(
             void client.invalidateQueries({ queryKey: key });
           }
         },
-        missed: () => void client.invalidateQueries({ queryKey: key }),
+        missed: () => resync(routeId),
       });
     });
     // Whatever was missed while hidden.
-    routeIds.forEach((id) => void client.invalidateQueries({ queryKey: liveKey(id) }));
+    routeIds.forEach(resync);
     return () => {
       clearTimeout(timer);
       leave.forEach((stop) => stop());

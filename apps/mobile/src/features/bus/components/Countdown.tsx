@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { RollingNumber } from '@/components/motion';
+import { Text } from '@/components/ui/Text';
+import { useAnnounceEta } from '@/hooks/useAnnounceEta';
 import { useNowUntil } from '@/hooks/useNowUntil';
 import { formatClock, minutesUntil } from '@/lib/time';
 import { typeFor } from '@/theme/hindi';
@@ -35,24 +37,20 @@ export function Countdown({ label, stopName, time, confidence, approximate }: Co
   const clock = formatClock(time);
   const left = reduceMotion ? String(minutes) : formatCountdown(time - now);
   const unit = t('eta.min');
+  // Whole minutes, so it changes at most once a minute.
+  const spoken = t('bus.arrivalLabel', { label, minutes, clock, stop: stopName, confidence });
+  useAnnounceEta(spoken);
 
   return (
-    <View
-      accessible
-      accessibilityLabel={t('bus.arrivalLabel', {
-        label,
-        minutes,
-        clock,
-        stop: stopName,
-        confidence,
-      })}
-    >
+    <View accessible accessibilityLabel={spoken}>
       <Text style={[typeFor(type.label, label), styles.muted]}>{label}</Text>
       <View style={styles.row}>
         <View style={styles.left}>
+          {/* 64 pt already; grown further it would push the arrival time off a small phone. */}
           <RollingNumber
             value={approximate ? `~${left}` : left}
             tabular
+            maxScale={1}
             style={[styles.countdown, !reduceMotion && time - now >= HOUR && styles.hours]}
           />
           {reduceMotion ? (

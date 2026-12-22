@@ -1,6 +1,6 @@
 import { Unmatched } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -16,6 +16,7 @@ import {
   usePressScale,
   Wiggle,
 } from '@/components/motion';
+import { Text } from '@/components/ui/Text';
 import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
 
 /** Development builds only; in production the route behaves as if it does not exist. */

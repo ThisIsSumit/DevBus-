@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   interpolate,
@@ -16,6 +17,8 @@ import { svgPathProperties } from 'svg-path-properties';
 
 import { DrawPath, PopIn, PulseRing } from '@/components/motion';
 import { BusMarker } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import { typeFor } from '@/theme/hindi';
 import { durations, timings } from '@/theme/motion';
 import { colors, radii, type } from '@/theme/tokens';
 
@@ -35,13 +38,15 @@ const CHIP_AT = 900;
  * `from` and `to`, and `lift` points above the line. The ranges never overlap.
  */
 const buses = [
-  { label: 'First live bus', size: 34, rest: 0.295, from: 0.1, to: 0.4, lift: 12 },
-  { label: 'Second live bus', size: 30, rest: 0.754, from: 0.58, to: 0.92, lift: 10.5 },
+  { label: 'onboarding.scene.firstBus', size: 34, rest: 0.295, from: 0.1, to: 0.4, lift: 12 },
+  { label: 'onboarding.scene.secondBus', size: 30, rest: 0.754, from: 0.58, to: 0.92, lift: 10.5 },
 ].map((bus) => ({ ...bus, track: sampleRoute(bus.from, bus.to, bus.lift) }));
 
 type Bus = (typeof buses)[number];
 
 export function MapScene({ playing }: SceneProps) {
+  const { t } = useTranslation();
+  const live = t('onboarding.scene.live', { n: buses.length });
   return (
     <View style={styles.card}>
       <Svg width={SCENE.width} height={SCENE.height} style={styles.layer} fill="none">
@@ -69,7 +74,7 @@ export function MapScene({ playing }: SceneProps) {
             <PulseRing color={colors.liveDot} size={DOT}>
               <View style={styles.dot} />
             </PulseRing>
-            <Text style={styles.chipText}>2 buses live</Text>
+            <Text style={[typeFor(chipText, live), styles.chipColor]}>{live}</Text>
           </PopIn>
         </>
       ) : null}
@@ -78,6 +83,7 @@ export function MapScene({ playing }: SceneProps) {
 }
 
 function GlidingBus({ bus }: { bus: Bus }) {
+  const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const { from, to, rest, track, size } = bus;
   const start = (rest - from) / (to - from);
@@ -116,7 +122,7 @@ function GlidingBus({ bus }: { bus: Bus }) {
   return (
     <Animated.View style={[styles.layer, style]}>
       <PopIn delay={BUSES_AT}>
-        <BusMarker size={size} accessibilityLabel={bus.label} />
+        <BusMarker size={size} accessibilityLabel={t(bus.label)} />
       </PopIn>
     </Animated.View>
   );
@@ -161,5 +167,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   dot: { width: DOT, height: DOT, borderRadius: radii.pill, backgroundColor: colors.liveDot },
-  chipText: { ...type.badge, letterSpacing: 0.2, color: colors.liveText },
+  chipColor: { color: colors.liveText },
 });
+
+const chipText = { ...type.badge, letterSpacing: 0.2 };

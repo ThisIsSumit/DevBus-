@@ -7,20 +7,31 @@ import { StyleSheet, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StateMessage } from '@/components/ui/StateMessage';
 import { BoardDialog } from '@/features/sharing/components/BoardDialog';
 import { headingAt, type Arrival } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
 import { useLanguage, type Language } from '@/i18n';
+import { mark } from '@/lib/perf';
 import { profile } from '@/mocks/profile';
 import { showOnMap, useMapSelection, YOUR_STOP_ID } from '@/stores/mapSelection';
 import { colors } from '@/theme/tokens';
 
+import { HomeBones } from '../components/HomeBones';
 import { LiveMap, type LiveMapHandle } from '../components/LiveMap';
 import { MapHeader } from '../components/MapHeader';
 import { NextBusesSheet } from '../components/NextBusesSheet';
 import { RecenterButton } from '../components/RecenterButton';
 import { useHeadingText } from '../hooks/useHeadingText';
 import { useHomeData } from '../hooks/useHomeData';
+
+type Meter = typeof import('@/features/profiling/FpsMeter');
+/** Profiling builds only: other builds leave it out. */
+const FpsMeter =
+  process.env.EXPO_PUBLIC_PROFILE === '1'
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require('@/features/profiling/FpsMeter') as Meter).FpsMeter
+    : () => null;
 
 const HEADER_TOP = 14;
 /** Puts the stop where the design has it, between the chips and the sheet. */
@@ -44,11 +55,8 @@ export function HomeScreen() {
   const [boarding, setBoarding] = useState<Arrival>();
   const selection = useMapSelection();
   const { stopId, routeId } = selection;
-  const { now, stop, yourStop, yourRoutes, arrivals, lines, buses } = useHomeData(
-    stopId,
-    routeId,
-    focused,
-  );
+  const { now, loading, failed, retry, stop, yourStop, yourRoutes, arrivals, lines, buses } =
+    useHomeData(stopId, routeId, focused);
 
   const peek = Math.max(height * PEEK, Math.min(THREE_CARDS, height * MAX_PEEK));
   // Below the screen until the sheet has been laid out.
@@ -104,7 +112,10 @@ export function HomeScreen() {
             })}
             padding={{ top: insets.top + MAP_TOP, bottom: peek }}
             onPressBus={openBus}
-            onReady={() => routeId && showOnMap({ stopId, routeId })}
+            onReady={() => {
+              mark('mapReady');
+              if (routeId) showOnMap({ stopId, routeId });
+            }}
           />
           <RecenterButton
             sheetPosition={sheetPosition}
@@ -133,7 +144,20 @@ export function HomeScreen() {
             onPressScheduled={setBoarding}
           />
           <BoardDialog arrival={boarding} onClose={() => setBoarding(undefined)} />
+          <FpsMeter />
         </>
+      ) : failed ? (
+        <View style={[styles.failed, { paddingTop: insets.top + MAP_TOP }]}>
+          <StateMessage
+            icon="route"
+            tone="problem"
+            title={t('routes.failedTitle')}
+            detail={t('state.checkConnection')}
+            action={{ label: t('bus.retry'), onPress: retry }}
+          />
+        </View>
+      ) : loading && height > 0 ? (
+        <HomeBones peek={peek} />
       ) : null}
     </View>
   );
@@ -152,4 +176,5 @@ function shortName(stop: Stop, routes: Route[], language: Language) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, overflow: 'hidden', backgroundColor: colors.mapGround },
+  failed: { flex: 1, backgroundColor: colors.paper },
 });

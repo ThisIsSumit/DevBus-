@@ -62,6 +62,8 @@ export const colors = {
   cream: '#FFF6E6',
   /** Example text in an empty input. */
   placeholder: '#757575',
+  /** sky, darkened so its text is readable on paper (4.7:1). Icons and dots stay sky. */
+  skyText: '#2B66D9',
   /** signal, darkened so small error text is readable on paper. */
   signalText: '#BE3824',
   /** Illustrated map: ground and the two hill bands. */

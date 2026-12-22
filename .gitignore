@@ -35,3 +35,6 @@ credentials.json
 # Personal editor and tool files
 .claude/settings.local.json
 .github/modernize/
+
+# Profiling results from the phone (docs/performance.md)
+apps/mobile/.perf/

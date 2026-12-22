@@ -1,9 +1,10 @@
 import type { Route } from '@devbus/shared';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable, usePressScale } from '@/components/motion';
 import { FilterChip, Icon } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useLanguage } from '@/i18n';
 import { typeFor } from '@/theme/hindi';
 import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
@@ -58,13 +59,12 @@ export function MapHeader({
           {...profile.handlers}
           style={[styles.avatar, profile.style]}
         >
-          <Text maxFontSizeMultiplier={1.3} style={styles.initials}>
-            {initials}
-          </Text>
+          <Text style={styles.initials}>{initials}</Text>
         </AnimatedPressable>
       </View>
       <ScrollView
         horizontal
+        accessibilityRole="radiogroup"
         showsHorizontalScrollIndicator={false}
         style={styles.chips}
         contentContainerStyle={styles.chipsContent}

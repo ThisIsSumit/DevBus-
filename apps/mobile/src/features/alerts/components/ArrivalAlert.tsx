@@ -1,7 +1,7 @@
 import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -13,8 +13,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FadeRise, PopIn } from '@/components/motion';
 import { Button, DialogCard, InfoChip, StatusPill } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useLiveBuses } from '@/features/tracking/hooks/useLiveBuses';
 import { useRoutes } from '@/features/tracking/hooks/useTransit';
+import { useAnnounceEta } from '@/hooks/useAnnounceEta';
 import { useNowUntil } from '@/hooks/useNowUntil';
 import { useLanguage } from '@/i18n';
 import { haptics } from '@/lib/haptics';
@@ -58,6 +60,7 @@ export function ArrivalAlert({ time: savedTime, demo, ...alert }: Arrival) {
   const here = now >= time;
   const minutes = minutesUntil(time, now);
   const [firstMinutes] = useState(minutes);
+  useAnnounceEta(here ? t('arrival.here') : t('arrival.title', { n: minutes }));
   const [snoozedUntil, setSnoozedUntil] = useState<number>();
 
   useEffect(() => haptics.arrival(), []);

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { type StyleProp, type TextStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { Text } from '@/components/ui/Text';
 import { durations } from '@/theme/motion';
 
 type CountUpProps = { value: number; style: StyleProp<TextStyle> };

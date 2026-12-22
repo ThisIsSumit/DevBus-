@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable, PulseRing, usePressScale } from '@/components/motion';
 import { typeFor } from '@/theme/hindi';
@@ -7,6 +7,7 @@ import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
 
 import type { IconName } from './Icon';
 import { IconTile, type IconTileTone } from './IconTile';
+import { Text } from './Text';
 
 const DOT = 7;
 

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   interpolateColor,
@@ -18,10 +19,11 @@ type StepDotsProps = {
 };
 
 export function StepDots({ count, page, position }: StepDotsProps) {
+  const { t } = useTranslation();
   return (
     <View
       accessible
-      accessibilityLabel={`Step ${page + 1} of ${count}`}
+      accessibilityLabel={t('onboarding.step', { n: page + 1, count })}
       accessibilityLiveRegion="polite"
       style={styles.row}
     >

@@ -2,15 +2,19 @@ import { FlashList } from '@shopify/flash-list';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FadeRise } from '@/components/motion';
-import { Button, Icon, IconButton, SegmentedControl } from '@/components/ui';
+import { IconButton, SegmentedControl } from '@/components/ui';
+import { refreshControl } from '@/components/ui/refreshControl';
+import { StateMessage } from '@/components/ui/StateMessage';
+import { Text } from '@/components/ui/Text';
+import { refetch, usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { showOnMap } from '@/stores/mapSelection';
 import { typeFor } from '@/theme/hindi';
-import { colors, radii, space, type } from '@/theme/tokens';
+import { colors, space, type } from '@/theme/tokens';
 
+import { RouteBones } from '../components/RouteBones';
 import { RouteCard } from '../components/RouteCard';
 import { useRouteSummaries } from '../hooks/useRouteSummaries';
 import { useSavedRoutes } from '../hooks/useSavedRoutes';
@@ -23,13 +27,13 @@ export function RoutesScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const [list, setList] = useState<List>('live');
-  const { summaries, now, failed, retry } = useRouteSummaries(focused);
+  const { summaries, now, failed, loading, retry } = useRouteSummaries(focused);
   const { saved, toggle } = useSavedRoutes();
 
   const savedRoutes = summaries.filter(({ route }) => saved.includes(route.id));
   const shown = list === 'saved' ? savedRoutes : summaries;
   const title = t('tabs.routes');
-  const failedText = t('routes.failed');
+  const pull = usePullToRefresh(() => refetch(['routes'], ['liveBuses'], ['scheduledArrivals']));
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space[2] - 1 }]}>
@@ -62,10 +66,16 @@ export function RoutesScreen() {
         />
       </View>
       {failed ? (
-        <View style={styles.failed}>
-          <Text style={[typeFor(type.message, failedText), styles.soft]}>{failedText}</Text>
-          <Button label={t('bus.retry')} size={54} onPress={retry} />
-        </View>
+        <StateMessage
+          icon="route"
+          tone="problem"
+          title={t('routes.failedTitle')}
+          detail={t('state.checkConnection')}
+          action={{ label: t('bus.retry'), onPress: retry }}
+          style={styles.state}
+        />
+      ) : loading ? (
+        <RouteBones />
       ) : (
         <FlashList
           // Each list starts at its own top.
@@ -88,7 +98,18 @@ export function RoutesScreen() {
             />
           )}
           ItemSeparatorComponent={Gap}
-          ListEmptyComponent={list === 'saved' && summaries.length > 0 ? NothingSaved : null}
+          ListEmptyComponent={
+            list === 'saved' && summaries.length > 0 ? (
+              <StateMessage
+                icon="star"
+                title={t('routes.nothingSaved')}
+                detail={t('routes.nothingSavedDetail')}
+                action={{ label: t('routes.showAll'), onPress: () => setList('live') }}
+                style={styles.state}
+              />
+            ) : null
+          }
+          refreshControl={refreshControl(pull)}
           contentContainerStyle={styles.list}
         />
       )}
@@ -98,26 +119,9 @@ export function RoutesScreen() {
 
 const Gap = () => <View style={styles.gap} />;
 
-function NothingSaved() {
-  const { t } = useTranslation();
-  const title = t('routes.nothingSaved');
-  const detail = t('routes.nothingSavedDetail');
-  return (
-    <FadeRise style={styles.empty}>
-      <View style={styles.emptyIcon}>
-        <Icon name="star" size={32} color={colors.pine} />
-      </View>
-      <Text style={[typeFor(type.section, title), styles.ink, styles.centred]}>{title}</Text>
-      <Text style={[typeFor(type.message, detail), styles.soft, styles.centred]}>{detail}</Text>
-    </FadeRise>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   ink: { color: colors.ink },
-  soft: { color: colors.soft },
-  centred: { textAlign: 'center' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -127,15 +131,5 @@ const styles = StyleSheet.create({
   control: { paddingTop: 19, paddingBottom: 12, paddingHorizontal: space[4] },
   list: { paddingHorizontal: space[4], paddingBottom: space[4] },
   gap: { height: 12 },
-  failed: { gap: space[4], paddingTop: space[3], paddingHorizontal: space[4] },
-  empty: { alignItems: 'center', gap: space[2], paddingTop: 72, paddingHorizontal: space[6] },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space[2],
-    borderRadius: radii.pill,
-    backgroundColor: colors.mint,
-  },
+  state: { paddingTop: 72 },
 });

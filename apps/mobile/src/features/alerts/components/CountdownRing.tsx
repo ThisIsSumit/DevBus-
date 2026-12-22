@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedProps,
   useReducedMotion,
@@ -10,6 +10,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { RollingNumber, Wiggle } from '@/components/motion';
 import { Icon } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useNow } from '@/hooks/useNow';
 import { typeFor } from '@/theme/hindi';
 import { easings } from '@/theme/motion';
@@ -67,10 +68,13 @@ export function CountdownRing({ time, total, text, part }: CountdownRingProps) {
         />
       </Svg>
       <WigglingBus />
+      {/* Inside a drawn ring of fixed size, so it stays its size; the dialog title says the same. */}
       {reduceMotion ? (
-        <Text style={[typeFor(type.ringTime, text), styles.text]}>{text}</Text>
+        <Text maxFontSizeMultiplier={1} style={[typeFor(type.ringTime, text), styles.text]}>
+          {text}
+        </Text>
       ) : (
-        <RollingNumber value={text} tabular style={[type.ringTime, styles.text]} />
+        <RollingNumber value={text} tabular maxScale={1} style={[type.ringTime, styles.text]} />
       )}
     </View>
   );

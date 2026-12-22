@@ -2,10 +2,11 @@ import type { Route } from '@devbus/shared';
 import { File } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, FilterChip, Switch } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useRoutes } from '@/features/tracking/hooks/useTransit';
 import { minutesIntoDay } from '@/lib/time';
 import { appTransit } from '@/mocks/appTransit';

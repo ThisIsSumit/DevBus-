@@ -13,10 +13,12 @@ export function formatPhone(digits: string) {
   return digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
 }
 
-/** What is wrong with the number, or null when it can receive a code. */
-export function phoneProblem(digits: string) {
-  if (digits.length === 0) return 'Enter your mobile number.';
-  if (!/^[6-9]/.test(digits)) return 'Mobile numbers start with 6, 7, 8 or 9.';
-  if (!/^\d{10}$/.test(digits)) return 'Enter all 10 digits.';
+export type PhoneProblem = 'empty' | 'prefix' | 'length';
+
+/** What is wrong with the number, as a key under auth.problem, or null when it can receive a code. */
+export function phoneProblem(digits: string): PhoneProblem | null {
+  if (digits.length === 0) return 'empty';
+  if (!/^[6-9]/.test(digits)) return 'prefix';
+  if (!/^\d{10}$/.test(digits)) return 'length';
   return null;
 }

@@ -3,9 +3,10 @@ import BottomSheet, { useBottomSheetScrollableCreator } from '@gorhom/bottom-she
 import { FlashList } from '@shopify/flash-list';
 import { useMemo, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
+import { Text } from '@/components/ui/Text';
 import type { Arrival } from '@/features/tracking/arrivals';
 import { useLanguage } from '@/i18n';
 import { typeFor } from '@/theme/hindi';
@@ -70,7 +71,9 @@ function ArrivalList({ stop, arrivals, now, onPressBus, onPressScheduled }: Arri
       )}
       renderScrollComponent={renderScroll}
       ListHeaderComponent={<Heading stop={stop} count={arrivals.length} />}
-      ListEmptyComponent={<Text style={styles.empty}>{t('home.none')}</Text>}
+      ListEmptyComponent={
+        <Text style={[typeFor(type.message, t('home.none')), styles.empty]}>{t('home.none')}</Text>
+      }
       ItemSeparatorComponent={Gap}
       contentContainerStyle={styles.list}
     />
@@ -130,5 +133,5 @@ const styles = StyleSheet.create({
   other: { color: colors.muted },
   count: { color: colors.pine },
   gap: { height: 6 },
-  empty: { ...type.message, color: colors.muted, paddingHorizontal: space[1] },
+  empty: { color: colors.muted, paddingHorizontal: space[1] },
 });

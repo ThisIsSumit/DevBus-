@@ -1,8 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { setLanguage, useLanguage, type Language } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { colors, minTouchTarget, radii, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 const PILL_HEIGHT = 38;
 const PADDING = 3;
@@ -35,10 +37,7 @@ export function LanguageToggle() {
           style={[styles.option, language === 'en' ? styles.first : styles.last]}
         >
           <View style={[styles.segment, language === current && styles.selected]}>
-            <Text
-              maxFontSizeMultiplier={1.3}
-              style={[style, styles.label, language === 'hi' && styles.labelHindi]}
-            >
+            <Text style={[style, styles.label, language === 'hi' && styles.labelHindi]}>
               {label}
             </Text>
           </View>

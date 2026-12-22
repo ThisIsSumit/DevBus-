@@ -1,8 +1,8 @@
 import type { LiveBus, Route } from '@devbus/shared';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { BottomSheetHandle } from '@/components/ui';
@@ -10,12 +10,13 @@ import { ReportSheet } from '@/features/report/components/ReportSheet';
 import { useLanguage } from '@/i18n';
 import { formatClock } from '@/lib/time';
 import { YOUR_STOP_ID } from '@/stores/mapSelection';
-import { typeFor } from '@/theme/hindi';
-import { colors, minTouchTarget, radii, space, type } from '@/theme/tokens';
+import { colors, minTouchTarget, radii } from '@/theme/tokens';
 
+import { takeCardOrigin } from '../cardOrigin';
 import { BottomBar } from '../components/BottomBar';
 import { NoTrip } from '../components/NoTrip';
-import { RisingCard } from '../components/RisingCard';
+import { RisingCard, type CardEnter } from '../components/RisingCard';
+import { TripBones } from '../components/TripBones';
 import { TripDetails } from '../components/TripDetails';
 import { TripHeader, UpdatedChip } from '../components/TripHeader';
 import { TripMap } from '../components/TripMap';
@@ -28,7 +29,6 @@ const HEADER_TOP = 12;
 const STRIP = 214;
 
 export function LiveBusScreen() {
-  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { tripId, stop = YOUR_STOP_ID } = useLocalSearchParams<{
@@ -37,9 +37,15 @@ export function LiveBusScreen() {
     stop?: string;
   }>();
   const trip = useTrip(tripId, useIsFocused());
+  // Taken once, as the screen opens: from the row that was tapped, if there was one.
+  const [origin] = useState(takeCardOrigin);
+  // The card enters once, as the screen first shows it. When the bus is found, its details take
+  // the place of the skeleton without entering again.
+  const [first] = useState(trip.state);
 
   const frame = {
     cardTop: insets.top + STRIP,
+    enter: trip.state === first ? (origin ?? 'below') : ('none' as CardEnter),
     headerTop: insets.top + HEADER_TOP,
     onBack: () => (router.canGoBack() ? router.back() : router.replace('/home')),
   };
@@ -48,19 +54,15 @@ export function LiveBusScreen() {
     return <LiveTrip bus={trip.bus} route={trip.route} yourStopId={stop} {...frame} />;
   }
 
-  const loading = t('bus.loading');
   return (
     <View style={styles.screen}>
       <TripHeader top={frame.headerTop} onBack={frame.onBack} />
       {trip.state === 'loading' ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[typeFor(type.message, loading), styles.loading, { top: frame.cardTop }]}
-        >
-          {loading}
-        </Text>
+        <RisingCard top={frame.cardTop} enter={frame.enter}>
+          <TripBones />
+        </RisingCard>
       ) : (
-        <RisingCard top={frame.cardTop}>
+        <RisingCard top={frame.cardTop} enter={frame.enter}>
           <NoTrip
             reason={trip.state}
             onPress={trip.state === 'failed' ? trip.retry : () => router.dismissTo('/home')}
@@ -76,11 +78,12 @@ type LiveTripProps = {
   route: Route;
   yourStopId: string;
   cardTop: number;
+  enter: CardEnter;
   headerTop: number;
   onBack: () => void;
 };
 
-function LiveTrip({ bus, route, yourStopId, cardTop, headerTop, onBack }: LiveTripProps) {
+function LiveTrip({ bus, route, yourStopId, cardTop, enter, headerTop, onBack }: LiveTripProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const language = useLanguage();
@@ -119,7 +122,7 @@ function LiveTrip({ bus, route, yourStopId, cardTop, headerTop, onBack }: LiveTr
       <TripHeader top={headerTop} onBack={onBack} onShare={share}>
         <UpdatedChip updatedAt={updatedAt} />
       </TripHeader>
-      <RisingCard top={cardTop}>
+      <RisingCard top={cardTop} enter={enter}>
         <View style={styles.details}>
           <TripDetails
             bus={bus}
@@ -154,13 +157,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
-  },
-  loading: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    padding: space[5],
-    color: colors.soft,
-    textAlign: 'center',
   },
 });

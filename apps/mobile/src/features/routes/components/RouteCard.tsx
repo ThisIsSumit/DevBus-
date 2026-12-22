@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { AnimatedPressable, usePressScale } from '@/components/motion';
 import { LiveBadge, RouteName, ScheduledBadge } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { usualNote } from '@/features/tracking/usual';
 import { useLanguage } from '@/i18n';
 import { formatClock, indiaDate, minutesUntil } from '@/lib/time';

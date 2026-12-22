@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { PopIn, Shake } from '@/components/motion';
+import { Text, TextInput } from '@/components/ui/Text';
 import { durations, timings } from '@/theme/motion';
 import { colors, radii, type } from '@/theme/tokens';
 

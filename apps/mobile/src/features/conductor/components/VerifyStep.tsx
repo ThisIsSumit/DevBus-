@@ -1,9 +1,10 @@
 import { PIN_LENGTH, type Route } from '@devbus/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { CodeBoxes } from '@/features/auth/components/CodeBoxes';
 import { useMounted } from '@/features/auth/hooks/useMounted';
 import { haptics } from '@/lib/haptics';

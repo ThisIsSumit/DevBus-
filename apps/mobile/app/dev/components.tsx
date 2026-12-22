@@ -1,7 +1,7 @@
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { Unmatched, useRouter } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +28,7 @@ import {
   type TimelineStop,
   Toast,
 } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { showArrival } from '@/features/alerts/arrival';
 import { liveService } from '@/features/tracking/api';
 import { UNA_ROUTE_ID } from '@/mocks/ids';

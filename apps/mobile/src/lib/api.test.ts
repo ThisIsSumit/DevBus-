@@ -8,7 +8,7 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: async (key: string) => void kept.delete(key),
 }));
 
-type Lib = typeof import('./api') & typeof import('./session');
+type Lib = typeof import('./api') & typeof import('./session') & typeof import('./connectivity');
 let lib: Lib;
 const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
@@ -38,7 +38,11 @@ beforeEach(async () => {
   vi.stubEnv('EXPO_PUBLIC_API_URL', 'http://api.test');
   kept.clear();
   kept.set('session', JSON.stringify(tokens(1)));
-  lib = { ...(await import('./api')), ...(await import('./session')) };
+  lib = {
+    ...(await import('./api')),
+    ...(await import('./session')),
+    ...(await import('./connectivity')),
+  };
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -117,4 +121,24 @@ it('explains a wrong code and too many tries, and keeps the session of the right
   fetch.mockResolvedValueOnce(json(200, tokens(5)));
   await verify();
   expect(JSON.parse(kept.get('session') ?? '')).toEqual(tokens(5));
+});
+
+it('knows it is offline when no server answers, and online again with any answer', async () => {
+  fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await expect(lib.api('/v1/routes', z.unknown())).rejects.toThrow(TypeError);
+  expect(lib.isOnline()).toBe(false);
+
+  // The server saying no is still an answer.
+  fetch.mockResolvedValueOnce(json(503, { error: { code: 'unavailable', message: 'Later' } }));
+  await expect(lib.api('/v1/routes', z.unknown())).rejects.toThrow();
+  expect(lib.isOnline()).toBe(true);
+
+  fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  expect(await lib.reachesServer()).toBe(false);
+  expect(lib.isOnline()).toBe(true);
+  lib.markOffline();
+  fetch.mockResolvedValueOnce(new Response('ok'));
+  expect(await lib.reachesServer()).toBe(true);
+  expect(fetch.mock.calls.at(-1)?.[0]).toBe('http://api.test/health');
+  expect(lib.isOnline()).toBe(true);
 });

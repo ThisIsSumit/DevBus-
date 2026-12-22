@@ -1,9 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { PulseRing } from '@/components/motion';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, space, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 export type TimelineStop = {
   id: string;
@@ -67,7 +69,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: space[3] },
   markerColumn: { width: 22, marginLeft: -2, alignItems: 'center' },
   name: { flex: 1, paddingTop: 1 },
-  yourStop: { color: colors.sky },
+  yourStop: { color: colors.skyText },
   passed: { width: 12, height: 12, borderRadius: radii.pill, backgroundColor: colors.routePassed },
   current: {
     width: 16,

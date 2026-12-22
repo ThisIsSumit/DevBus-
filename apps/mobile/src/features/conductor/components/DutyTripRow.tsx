@@ -1,8 +1,9 @@
 import type { DutyTrip, Route } from '@devbus/shared';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { StatusPill } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useLanguage } from '@/i18n';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, type } from '@/theme/tokens';

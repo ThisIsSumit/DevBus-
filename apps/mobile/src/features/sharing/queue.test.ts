@@ -46,6 +46,13 @@ beforeEach(() => {
 });
 
 describe('the queue', () => {
+  it('keeps no points or leaves once cleared', () => {
+    fill(3);
+    queue.addLeave('trip');
+    queue.clear();
+    expect([queue.count(), queue.leaves()]).toEqual([0, []]);
+  });
+
   it('gives back what was put in, oldest first and one trip at a time', () => {
     queue.add('late', point(NOW - 10));
     queue.add('early', point(NOW - 20));

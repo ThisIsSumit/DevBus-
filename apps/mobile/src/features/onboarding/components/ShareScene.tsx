@@ -1,7 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
 
 import { PopIn, PulseRing } from '@/components/motion';
 import { Icon } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import { typeFor } from '@/theme/hindi';
 import { colors, radii, type } from '@/theme/tokens';
 
 import { SCENE, type SceneProps } from './scene';
@@ -24,6 +27,8 @@ const riders = [
 const PILL_AT = AVATARS_AT + riders.length * AVATAR_STEP + 100;
 
 export function ShareScene({ playing }: SceneProps) {
+  const { t } = useTranslation();
+  const helped = t('onboarding.scene.helped', { n: 14 });
   return (
     <View style={SCENE}>
       <View style={styles.circle}>
@@ -45,7 +50,7 @@ export function ShareScene({ playing }: SceneProps) {
             </PopIn>
           ))}
           <PopIn delay={PILL_AT} style={styles.pill}>
-            <Text style={styles.pillText}>14 people helped today</Text>
+            <Text style={[typeFor(type.link, helped), styles.pillText]}>{helped}</Text>
           </PopIn>
         </>
       ) : null}
@@ -104,5 +109,5 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.pine,
   },
-  pillText: { ...type.link, color: colors.surface },
+  pillText: { color: colors.surface },
 });

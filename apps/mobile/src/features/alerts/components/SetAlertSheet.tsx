@@ -1,10 +1,11 @@
 import { useRef, useState, type Ref } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg from 'react-native-svg';
 
 import { DrawPath, PopIn } from '@/components/motion';
 import { BottomSheet, Button, Switch, type BottomSheetHandle } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useNowUntil } from '@/hooks/useNowUntil';
 import { haptics } from '@/lib/haptics';
 import { formatClock } from '@/lib/time';

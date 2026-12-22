@@ -1,10 +1,12 @@
 import type { Route } from '@devbus/shared';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { useLanguage } from '@/i18n';
 import { typeFor } from '@/theme/hindi';
 import { colors, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 /** "Hamirpur ↔ Una". The arrow is drawn: Manrope has none, and some phones show an emoji for it. */
 export function RouteName({ route, large = false }: { route: Route; large?: boolean }) {

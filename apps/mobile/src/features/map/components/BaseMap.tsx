@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, type Camera, type MapViewProps } from 'react-native-maps';
 import {
   cancelAnimation,
@@ -13,6 +13,8 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
+import { Text } from '@/components/ui/Text';
+import { typeFor } from '@/theme/hindi';
 import { timings } from '@/theme/motion';
 import { colors, type } from '@/theme/tokens';
 
@@ -51,7 +53,9 @@ export function BaseMap({ padding, initialCamera, children, ...props }: BaseMapP
   if (!Constants.expoConfig?.extra?.hasMapsKey) {
     return (
       <View style={[styles.noKey, { paddingTop: padding.top, paddingBottom: padding.bottom }]}>
-        <Text style={styles.noKeyText}>{t('home.noMapKey')}</Text>
+        <Text style={[typeFor(type.stop, t('home.noMapKey')), styles.noKeyText]}>
+          {t('home.noMapKey')}
+        </Text>
       </View>
     );
   }
@@ -86,5 +90,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
     backgroundColor: colors.mapGround,
   },
-  noKeyText: { ...type.stop, color: colors.soft, textAlign: 'center' },
+  noKeyText: { color: colors.soft, textAlign: 'center' },
 });

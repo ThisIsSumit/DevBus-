@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { springs } from '@/theme/motion';
 import { colors, radii, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 const HEIGHT = 46;
 const INSET = 4;

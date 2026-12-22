@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Switch } from '@/components/ui';
+import { MAX_FONT_SCALE } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { timings } from '@/theme/motion';
 import { colors, radii, type } from '@/theme/tokens';
@@ -47,10 +48,14 @@ export function DutyCard({ onDuty, onChange }: DutyCardProps) {
     <Animated.View style={[styles.card, cardStyle]}>
       <View style={styles.top}>
         <View style={styles.text}>
-          <Animated.Text style={[typeFor(type.overline, heading), headingStyle]}>
+          <Animated.Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={[typeFor(type.overline, heading), headingStyle]}
+          >
             {heading.toUpperCase()}
           </Animated.Text>
           <Animated.Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
             accessibilityRole="header"
             style={[typeFor(type.onDuty, title), styles.title, titleStyle]}
           >
@@ -65,7 +70,10 @@ export function DutyCard({ onDuty, onChange }: DutyCardProps) {
           accessibilityLabel={t('conductor.on')}
         />
       </View>
-      <Animated.Text style={[typeFor(type.stop, detail), styles.detail, detailStyle]}>
+      <Animated.Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={[typeFor(type.stop, detail), styles.detail, detailStyle]}
+      >
         {detail}
       </Animated.Text>
     </Animated.View>

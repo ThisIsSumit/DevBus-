@@ -1,12 +1,15 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui';
+import { Text, useTextScale } from '@/components/ui/Text';
 import { markOnboardingDone } from '@/lib/onboarding';
+import { typeFor } from '@/theme/hindi';
 import { colors, minTouchTarget, space, type } from '@/theme/tokens';
 
 import { SCENE } from '../components/scene';
@@ -24,18 +27,27 @@ const SLIDE_GAPS = 15 + 23 + space[4];
 const SLIDE_TEXT = 166;
 /** Below the design width the body wraps to a third line. */
 const EXTRA_LINE = type.lead.lineHeight;
+/** Lines of title that SLIDE_TEXT allows for. */
+const TITLE_LINES = 2;
 
 export function OnboardingScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const fontScale = useTextScale();
   const { position, page, leaving, gesture, goTo } = useSlidePager(slides.length, width);
 
   const isLast = page === slides.length - 1;
+  const skip = t('onboarding.skip');
   const footerBottom = Math.max(insets.bottom + space[3], FOOTER_BOTTOM);
 
   // Short phones get a smaller illustration, so the text still fits above the button.
-  const text = (SLIDE_TEXT + (width < DESIGN_WIDTH ? EXTRA_LINE : 0)) * fontScale;
+  // Hindi titles have taller lines, so their marks are not cut off.
+  const taller =
+    typeFor(type.display, t('onboarding.alert.title')).lineHeight - type.display.lineHeight;
+  const text =
+    (SLIDE_TEXT + TITLE_LINES * taller + (width < DESIGN_WIDTH ? EXTRA_LINE : 0)) * fontScale;
   const room = height - insets.top - HEADER - SLIDE_GAPS - text - FOOTER - footerBottom;
   const scale = Math.min(Math.max(Math.min(width / DESIGN_WIDTH, room / SCENE.height), 0.6), 1.3);
 
@@ -55,11 +67,11 @@ export function OnboardingScreen() {
         <Text style={styles.brand}>DevBus</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityHint="Goes to sign in"
+          accessibilityHint={t('onboarding.skipHint')}
           onPress={finish}
           style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
         >
-          <Text style={styles.skipText}>Skip</Text>
+          <Text style={[typeFor(type.item, skip), styles.skipText]}>{skip}</Text>
         </Pressable>
       </View>
 
@@ -83,7 +95,7 @@ export function OnboardingScreen() {
       <View style={[styles.footer, { marginBottom: footerBottom }]}>
         <StepDots count={slides.length} page={page} position={position} />
         <Button
-          label={isLast ? 'Get started' : 'Next'}
+          label={isLast ? t('onboarding.start') : t('onboarding.next')}
           variant={isLast ? 'saffron' : 'primary'}
           shape="pill"
           iconRight={isLast ? undefined : 'arrowRight'}
@@ -112,7 +124,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3],
   },
   pressed: { opacity: 0.6 },
-  skipText: { ...type.item, color: colors.pine },
+  skipText: { color: colors.pine },
   viewport: { flex: 1, overflow: 'hidden' },
   strip: { flex: 1, flexDirection: 'row' },
   footer: {

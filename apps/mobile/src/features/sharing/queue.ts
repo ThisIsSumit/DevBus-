@@ -1,13 +1,6 @@
 import type { LocationPoint } from '@devbus/shared';
 
-type Value = string | number;
-
-/** The part of an expo-sqlite database that the queue uses. The tests bring their own. */
-export type Sql = {
-  execSync(source: string): void;
-  runSync(source: string, params: Value[]): unknown;
-  getAllSync<Row>(source: string, params: Value[]): Row[];
-};
+import type { Sql } from '../../lib/sql';
 
 const KEPT_MS = 24 * 60 * 60_000;
 
@@ -83,6 +76,12 @@ export function createQueue(db: Sql) {
       return db
         .getAllSync<{ trip_id: string }>('SELECT trip_id FROM leaves', [])
         .map(({ trip_id }) => trip_id);
+    },
+
+    /** When the account goes: what waits here is the rider's. */
+    clear() {
+      db.runSync('DELETE FROM points', []);
+      db.runSync('DELETE FROM leaves', []);
     },
   };
 }

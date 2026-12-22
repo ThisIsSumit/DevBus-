@@ -1,4 +1,71 @@
 {
+  "splash": {
+    "tagline": "Every hill bus, live.",
+    "label": "DevBus. Every hill bus, live. Loading"
+  },
+  "onboarding": {
+    "skip": "Skip",
+    "skipHint": "Goes to sign in",
+    "next": "Next",
+    "start": "Get started",
+    "step": "Step {{n}} of {{count}}",
+    "live": {
+      "title": "Every bus, live.",
+      "body": "See where your bus is right now, even on routes with no official tracking.",
+      "accent": "See your bus live"
+    },
+    "alert": {
+      "title": "Know when to leave home.",
+      "body": "Get a buzz before your bus reaches your stop. No more waiting in the cold.",
+      "accent": "Get an alert before the bus comes"
+    },
+    "share": {
+      "title": "Ride, share, help others.",
+      "body": "On a bus? One tap shows it to everyone waiting ahead. That’s how the map stays live.",
+      "accent": "Ride, share, help"
+    },
+    "scene": {
+      "leaveAt": "Leave home at {{clock}}",
+      "away": "min away",
+      "busFrom": "Bus from Una",
+      "fromStop": "{{n}} min from your stop",
+      "live": "{{n}} buses live",
+      "firstBus": "First live bus",
+      "secondBus": "Second live bus",
+      "helped": "{{n}} people helped today"
+    }
+  },
+  "auth": {
+    "back": "Back",
+    "phoneTitle": "What’s your number?",
+    "phoneBody": "We’ll send a 6-digit code. Your number is never shown to other riders.",
+    "terms": "By continuing you agree to the Terms and Privacy Policy.",
+    "send": "Send code",
+    "sending": "Sending…",
+    "guest": "Continue as guest",
+    "guestHint": "Opens the app without signing in",
+    "prefix": "India, plus 91",
+    "number": "Mobile number, 10 digits",
+    "codeTitle": "Enter the code",
+    "sent": "Sent to <b>{{number}}</b>. ",
+    "sentLabel": "Sent to plus 91, number ending in {{last}}",
+    "change": "Change",
+    "changeHint": "Goes back to edit your number",
+    "noCode": "Didn’t get it? ",
+    "resendIn": "Resend in {{time}}",
+    "resend": "Resend",
+    "verify": "Verify",
+    "checking": "Checking…",
+    "shortCode": "Enter all {{n}} digits.",
+    "problem": {
+      "empty": "Enter your mobile number.",
+      "prefix": "Mobile numbers start with 6, 7, 8 or 9.",
+      "length": "Enter all 10 digits.",
+      "wrongCode": "That code isn’t right. Try again.",
+      "tooManyTries": "Too many tries. Wait a few minutes, then try again.",
+      "network": "Couldn’t connect. Check your network and try again."
+    }
+  },
   "consent": {
     "title": "Share the bus,\nnot yourself.",
     "body": "When you’re on a bus, your phone can show everyone waiting where it is.",
@@ -55,14 +122,16 @@
     "tomorrow": "Scheduled · tomorrow",
     "noMapKey": "The map needs a Google Maps key. See GOOGLE_MAPS_API_KEY in apps/mobile/.env.example.",
     "usual": "Scheduled {{clock}} · {{usual}}",
-    "usualTomorrow": "Scheduled tomorrow {{clock}} · {{usual}}"
+    "usualTomorrow": "Scheduled tomorrow {{clock}} · {{usual}}",
+    "yourStop": "Your stop"
   },
   "badge": {
     "live": "{{n}} live",
     "oneLiveBus": "1 live bus",
     "liveBuses": "{{n}} live buses",
     "scheduled": "scheduled",
-    "scheduledAt": "{{clock}} scheduled"
+    "scheduledAt": "{{clock}} scheduled",
+    "lowConfidence": "{{label}}, low confidence"
   },
   "search": {
     "label": "Search for a stop or a route",
@@ -236,12 +305,12 @@
     "badge": {
       "breakdown": "Breakdown reported"
     },
-    "done": "Done"
+    "done": "Done",
+    "thanksLater": "No signal here. Your report goes out as soon as there is."
   },
   "impact": {
     "title": "Your impact",
     "settings": "Settings",
-    "language": "Language",
     "tripComplete": "Trip complete",
     "helped": "You helped {{n}} people catch this bus.",
     "helpedOne": "You helped 1 person catch this bus.",
@@ -270,7 +339,7 @@
     "conductor": "Conductor mode",
     "conductorDetail": "Share every trip of your bus",
     "back": "Back to the map",
-    "failed": "Couldn’t load your impact. Check your connection, then try again."
+    "failedTitle": "Couldn’t load your impact"
   },
   "weekday": {
     "1": {
@@ -321,7 +390,8 @@
     "nobody": "No one sharing · scheduled {{clock}}",
     "nothingSaved": "No saved routes yet",
     "nothingSavedDetail": "Tap the star on a route you take often, and it stays here.",
-    "failed": "Couldn’t load the routes. Check your connection, then try again."
+    "failedTitle": "Couldn’t load the routes",
+    "showAll": "See all routes"
   },
   "alerts": {
     "next": "Next alert · {{day}}",
@@ -385,9 +455,9 @@
     "tripsDoneLabel": "{{done}} of {{all}} trips done today",
     "trips": "Today's trips",
     "again": "See the verify step",
-    "failed": "Couldn’t load today’s trips. Check your connection, then try again.",
     "notice": "On duty · DevBus",
-    "noticeDetail": "Each trip of your bus is shared from its first stop. Nothing is shared now."
+    "noticeDetail": "Each trip of your bus is shared from its first stop. Nothing is shared now.",
+    "failedTitle": "Couldn’t load today’s trips"
   },
   "onBus": {
     "title": "Are you on this bus?",
@@ -404,5 +474,56 @@
   "usual": {
     "late": "usually {{n}} min late",
     "early": "usually {{n}} min early"
+  },
+  "offline": {
+    "banner": "No signal · times from the timetable"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "languageDetail": "Stop names change with it",
+    "notifications": "Notifications",
+    "notificationsOn": "On: bus alerts and sharing",
+    "notificationsOff": "Off: alerts cannot reach you",
+    "turnOn": "Turn on",
+    "exact": "Alerts on the minute",
+    "exactOn": "Allowed",
+    "exactOff": "Android may hold alerts back",
+    "allow": "Allow",
+    "battery": "Battery",
+    "batterySaver": "Battery saver",
+    "batterySaverDetail": "While you share, the bus is updated every 40 s, not 20 s. On by itself when the phone saves battery.",
+    "privacy": "Privacy",
+    "download": "Download my data",
+    "downloadDetail": "Everything we keep about you, in one file",
+    "downloadGuest": "What this phone keeps, in one file",
+    "downloading": "Getting your data…",
+    "downloaded": "Saved as {{name}}",
+    "downloadFailed": "Couldn’t get your data. Check your network and try again.",
+    "consent": "Consent history",
+    "consentDetail": "When you agreed to share your location",
+    "delete": "Delete my account",
+    "deleteDetail": "Your trips, alerts and reports go with it",
+    "deleteTitle": "Delete your account?",
+    "deleteMessage": "Your trips, location points, alerts and reports are deleted from our server and from this phone. This can’t be undone.",
+    "deleteConfirm": "Delete",
+    "deleteKeep": "Keep it",
+    "deleting": "Deleting…",
+    "deleted": "Your account is deleted. You can go on as a guest.",
+    "deleteFailed": "Couldn’t delete your account. Check your network and try again.",
+    "about": "About",
+    "version": "DevBus {{version}}",
+    "versionDetail": "Live buses for hill routes",
+    "licences": "Open-source licences",
+    "licencesDetail": "{{n}} packages DevBus is built with",
+    "licenceOpen": "Opens its website",
+    "agreed": "Agreed to the location promises, version {{version}}",
+    "noConsent": "You haven’t agreed to anything on this phone yet.",
+    "promises": "What you agreed to",
+    "phoneOnly": "Kept on this phone only."
+  },
+  "state": {
+    "loading": "Loading",
+    "checkConnection": "Check your connection, then try again."
   }
 }

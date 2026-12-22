@@ -1,10 +1,13 @@
 import { useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
+import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
 
 const FOOTER_BOTTOM = 30;
@@ -19,6 +22,7 @@ type AuthLayoutProps = {
 };
 
 export function AuthLayout({ title, backTo, children, footer }: AuthLayoutProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -28,7 +32,7 @@ export function AuthLayout({ title, backTo, children, footer }: AuthLayoutProps)
       <View style={[styles.header, { marginTop: insets.top }]}>
         <IconButton
           icon="back"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('auth.back')}
           onPress={() => (router.canGoBack() ? router.back() : router.replace(backTo))}
         />
       </View>
@@ -37,7 +41,7 @@ export function AuthLayout({ title, backTo, children, footer }: AuthLayoutProps)
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text accessibilityRole="header" style={[typeFor(type.display, title), styles.title]}>
           {title}
         </Text>
         {children}
@@ -58,6 +62,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   header: { paddingTop: 8, paddingLeft: 14, alignItems: 'flex-start' },
   content: { paddingTop: 24, paddingHorizontal: space[6], paddingBottom: space[4] },
-  title: { ...type.display, color: colors.ink },
+  title: { color: colors.ink },
   footer: { paddingTop: space[2], paddingHorizontal: space[6] },
 });

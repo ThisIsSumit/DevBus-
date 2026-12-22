@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FadeRise } from '@/components/motion';
@@ -8,6 +8,7 @@ import { colors, radii, space, type } from '@/theme/tokens';
 
 import type { IconName } from './Icon';
 import { IconTile, type IconTileTone } from './IconTile';
+import { Text } from './Text';
 
 type ToastProps = {
   visible: boolean;

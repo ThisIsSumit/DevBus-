@@ -49,3 +49,56 @@ export function applyReport(buses: LiveBus[], { tripId, type, fullness }: TripRe
     return type === 'crowded' ? { ...bus, fullness } : { ...bus, breakdown: true };
   });
 }
+
+type GateOptions<Data> = {
+  /** Puts the updates of a route on what is shown. */
+  write: (routeId: string, change: (data: Data) => Data) => void;
+  /** Asks the server for a route's buses again. */
+  refetch: (routeId: string) => Promise<unknown>;
+  /** One redraw for all routes. */
+  batch?: (work: () => void) => void;
+};
+
+/**
+ * Updates of each route, kept until they are shown together. While a route's buses are asked for
+ * again after a gap (without signal, or in the background), its updates wait for the answer: the
+ * buses as they are now come first, and what was heard meanwhile goes on top. Otherwise the map
+ * would move the buses of before a little, then put them somewhere else again.
+ */
+export function createUpdateGate<Data>({
+  write,
+  refetch,
+  batch = (work) => work(),
+}: GateOptions<Data>) {
+  const waiting = new Map<string, ((data: Data) => Data)[]>();
+  const resyncing = new Map<string, number>();
+
+  function flush() {
+    batch(() => {
+      for (const [routeId, changes] of waiting) {
+        if (resyncing.has(routeId)) continue;
+        write(routeId, (data) => changes.reduce((current, change) => change(current), data));
+        waiting.delete(routeId);
+      }
+    });
+  }
+
+  return {
+    add(routeId: string, change: (data: Data) => Data) {
+      waiting.set(routeId, [...(waiting.get(routeId) ?? []), change]);
+    },
+    flush,
+    resync(routeId: string) {
+      // Counted, as a second gap can come before the first answer.
+      resyncing.set(routeId, (resyncing.get(routeId) ?? 0) + 1);
+      void refetch(routeId)
+        .catch(() => undefined)
+        .finally(() => {
+          const left = (resyncing.get(routeId) ?? 1) - 1;
+          if (left > 0) resyncing.set(routeId, left);
+          else resyncing.delete(routeId);
+          flush();
+        });
+    },
+  };
+}

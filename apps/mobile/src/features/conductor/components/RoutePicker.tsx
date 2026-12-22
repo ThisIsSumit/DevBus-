@@ -1,9 +1,10 @@
 import type { Route } from '@devbus/shared';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
 import { BottomSheet, Icon, RouteName, type BottomSheetHandle } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useLanguage } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';

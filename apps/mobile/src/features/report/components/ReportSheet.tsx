@@ -2,7 +2,7 @@ import type { Fullness, ReportType } from '@devbus/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { FadeRise, PopIn } from '@/components/motion';
 import { BottomSheet, Button, Icon, type BottomSheetHandle, type IconName } from '@/components/ui';
@@ -10,11 +10,12 @@ import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, space, type } from '@/theme/tokens';
 
-import { endSharing } from '@/features/sharing/sharing';
+import { Text } from '@/components/ui/Text';
 import { runningShare } from '@/features/sharing/share';
+import { endSharing } from '@/features/sharing/sharing';
 
-import { reportService } from '../api';
-import { thanksMessage } from '../thanks';
+import { sendReport } from '../outbox';
+import { laterMessage, thanksMessage } from '../thanks';
 
 import { FullnessOption, ReportOption } from './ReportOption';
 
@@ -41,11 +42,13 @@ export function ReportSheet({ ref, tripId, town }: ReportSheetProps) {
   const [fullness, setFullness] = useState<Fullness>();
 
   const { mutate, reset, data, isPending, isError, isSuccess } = useMutation({
-    mutationFn: reportService.send,
-    onSuccess: (_result, report) => {
+    mutationFn: sendReport,
+    // Without a network the report waits on the phone: see sendReport.
+    networkMode: 'always',
+    onSuccess: (result, report) => {
       haptics.success();
       // The live bus screen says how full it is, or that it is gone.
-      void client.invalidateQueries({ queryKey: ['liveBuses'] });
+      if (result) void client.invalidateQueries({ queryKey: ['liveBuses'] });
       // The server took the rider off this bus: the phone stops sharing it too.
       if (report.type === 'wrong_bus' && runningShare()?.tripId === report.tripId) {
         void endSharing('rider');
@@ -88,9 +91,9 @@ export function ReportSheet({ ref, tripId, town }: ReportSheetProps) {
         reset();
       }}
     >
-      {isSuccess && picked && data ? (
+      {isSuccess && picked ? (
         <Thanks
-          message={thanksMessage(t, picked, label, data)}
+          message={data ? thanksMessage(t, picked, label, data) : laterMessage(t, picked)}
           onDone={() => sheet.current?.close()}
         />
       ) : (

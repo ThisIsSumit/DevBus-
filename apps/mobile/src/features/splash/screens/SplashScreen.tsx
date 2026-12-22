@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { FadeRise } from '@/components/motion';
+import { Text } from '@/components/ui/Text';
 import { isOnboardingDone } from '@/lib/onboarding';
 import { colors, type } from '@/theme/tokens';
 
@@ -17,6 +19,7 @@ import { REDUCED_HOLD, timeline } from '../timeline';
 const LOGO_TOP = 175 / 844;
 
 export function SplashScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const { height } = useWindowDimensions();
@@ -30,11 +33,7 @@ export function SplashScreen() {
   }, [reduceMotion, router]);
 
   return (
-    <View
-      accessible
-      accessibilityLabel="DevBus. Every hill bus, live. Loading"
-      style={styles.screen}
-    >
+    <View accessible accessibilityLabel={t('splash.label')} style={styles.screen}>
       <StatusBar style="light" />
       <HillRoad />
       <View style={[styles.brand, { paddingTop: height * LOGO_TOP }]}>
@@ -43,10 +42,11 @@ export function SplashScreen() {
           <Text style={styles.nameText}>DevBus</Text>
         </FadeRise>
         <FadeRise delay={timeline.hindi} style={styles.hindi}>
-          <Text style={styles.hindiText}>हर बस, लाइव।</Text>
+          {/* Both taglines show in either language, as in the PNG. */}
+          <Text style={styles.hindiText}>{t('splash.tagline', { lng: 'hi' })}</Text>
         </FadeRise>
         <FadeRise delay={timeline.english} style={styles.english}>
-          <Text style={styles.englishText}>Every hill bus, live.</Text>
+          <Text style={styles.englishText}>{t('splash.tagline', { lng: 'en' })}</Text>
         </FadeRise>
         <FadeRise delay={timeline.dots} style={styles.dots}>
           <LoadingDots />

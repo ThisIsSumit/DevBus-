@@ -31,3 +31,6 @@ function open() {
 let opened: ReturnType<typeof open> | undefined;
 /** The queue and what empties it. Opened on first use, so an app that never shares has no file. */
 export const outbox = () => (opened ??= open());
+
+/** Drops the points still waiting, when the account is deleted. */
+export const forgetWaitingPoints = () => outbox().queue.clear();

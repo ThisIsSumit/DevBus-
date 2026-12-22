@@ -14,7 +14,7 @@ import {
   type Ref,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typeFor } from '@/theme/hindi';
@@ -22,6 +22,8 @@ import { springs } from '@/theme/motion';
 import { colors, radii, space, type } from '@/theme/tokens';
 
 import { IconButton } from './IconButton';
+import { useFocusWhenShown, useSheetOpen } from './ScreenReaderLayer';
+import { Text } from './Text';
 
 /** Done once off the screen: there the spring would go on swinging for a second, unseen. */
 const CLOSING = { ...springs.sheet, overshootClamping: true };
@@ -58,6 +60,10 @@ export function BottomSheet({
   const insets = useSafeAreaInsets();
   const sheet = useRef<BottomSheetModal>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const titleRef = useRef<HostInstance>(null);
+  // A screen reader starts at the title and stays in the sheet: title, subtitle, close, content.
+  useSheetOpen(isOpen);
+  useFocusWhenShown(titleRef, isOpen);
 
   const closing = useRef(false);
   const openAgain = useRef(false);
@@ -114,7 +120,11 @@ export function BottomSheet({
         {title ? (
           <View style={styles.header}>
             <View style={styles.heading}>
-              <Text accessibilityRole="header" style={[typeFor(type.title, title), styles.title]}>
+              <Text
+                ref={titleRef}
+                accessibilityRole="header"
+                style={[typeFor(type.title, title), styles.title]}
+              >
                 {title}
               </Text>
               {subtitle ? (

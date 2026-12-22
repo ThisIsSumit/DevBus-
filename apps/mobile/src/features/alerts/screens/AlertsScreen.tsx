@@ -3,13 +3,16 @@ import { FlashList } from '@shopify/flash-list';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PopIn } from '@/components/motion';
 import { Button, Toast, type BottomSheetHandle } from '@/components/ui';
+import { refreshControl } from '@/components/ui/refreshControl';
+import { Text } from '@/components/ui/Text';
 import { useHeadingText } from '@/features/map/hooks/useHeadingText';
 import type { Arrival } from '@/features/tracking/arrivals';
+import { refetch, usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useLanguage, type Language } from '@/i18n';
 import { DAY_MS, formatClock, indiaDate, weekday } from '@/lib/time';
 import { YOUR_STOP_ID } from '@/stores/mapSelection';
@@ -22,6 +25,7 @@ import { NextAlertCard } from '../components/NextAlertCard';
 import { Notice } from '../components/Notice';
 import { SetAlertSheet } from '../components/SetAlertSheet';
 import { useAlerts, type UpcomingAlert, type UpcomingTrip } from '../hooks/useAlerts';
+import { REPEATING_KEY } from '../hooks/useRepeatingAlerts';
 import { daysText } from '../repeating';
 import { removeTripAlert } from '../tripAlerts';
 
@@ -45,6 +49,7 @@ export function AlertsScreen() {
   const [noBus, setNoBus] = useState(false);
   const hideNoBus = useCallback(() => setNoBus(false), []);
 
+  const pull = usePullToRefresh(() => refetch(['liveBuses'], REPEATING_KEY, ['scheduledArrivals']));
   const title = t('tabs.alerts');
   const picked = live.find(({ key }) => key === chosen?.key) ?? chosen ?? candidate;
 
@@ -142,6 +147,7 @@ export function AlertsScreen() {
           ) : null
         }
         contentContainerStyle={[styles.list, { paddingTop: insets.top + HEADER_TOP }]}
+        refreshControl={refreshControl({ ...pull, offset: insets.top })}
       />
       <PopIn style={styles.fab}>
         <Button

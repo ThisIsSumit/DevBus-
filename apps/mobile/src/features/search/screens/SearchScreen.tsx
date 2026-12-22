@@ -3,11 +3,12 @@ import { FlashList } from '@shopify/flash-list';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Keyboard, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import { Keyboard, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FadeRise } from '@/components/motion';
 import { FilterChip, IconButton, Toast } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useLanguage } from '@/i18n';
 import { showOnMap } from '@/stores/mapSelection';

@@ -1,9 +1,10 @@
 import type { DutyDay, Route } from '@devbus/shared';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { CountUp, Stagger } from '@/components/motion';
-import { Button } from '@/components/ui';
+import { StateMessage } from '@/components/ui/StateMessage';
+import { Text } from '@/components/ui/Text';
 import { TextLink } from '@/features/auth/components/TextLink';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
@@ -11,6 +12,7 @@ import { colors, space, type } from '@/theme/tokens';
 import { useToday } from '../hooks/useToday';
 import type { DutyProblem } from '../onDuty';
 
+import { DutyBones } from './DutyBones';
 import { DutyCard } from './DutyCard';
 import { DutyTile, dutyNumber } from './DutyTile';
 import { DutyTripRow } from './DutyTripRow';
@@ -27,7 +29,6 @@ type DutyPanelProps = {
 export function DutyPanel({ route, onDuty, onChange, onVerifyAgain, problem }: DutyPanelProps) {
   const { t } = useTranslation();
   const { data, isError, refetch } = useToday(route.id);
-  const failed = t('conductor.failed');
   const again = t('conductor.again');
   const why = problem && `${t(`share.problem.${problem}`)}. ${t(`share.problem.${problem}Detail`)}`;
 
@@ -46,11 +47,17 @@ export function DutyPanel({ route, onDuty, onChange, onVerifyAgain, problem }: D
       {data ? (
         <Today day={data} route={route} onDuty={onDuty} />
       ) : isError ? (
-        <View style={styles.failed}>
-          <Text style={[typeFor(type.message, failed), styles.soft]}>{failed}</Text>
-          <Button label={t('bus.retry')} size={54} onPress={() => void refetch()} />
-        </View>
-      ) : null}
+        <StateMessage
+          icon="bus"
+          tone="problem"
+          title={t('conductor.failedTitle')}
+          detail={t('state.checkConnection')}
+          action={{ label: t('bus.retry'), onPress: () => void refetch() }}
+          style={styles.failed}
+        />
+      ) : (
+        <DutyBones />
+      )}
       <View style={styles.again}>
         <TextLink label={again} onPress={onVerifyAgain} style={typeFor(type.buttonSmall, again)} />
       </View>
@@ -98,7 +105,7 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: 10, marginTop: 14 },
   heading: { marginTop: 18, marginBottom: 15, color: colors.muted },
   trips: { gap: 14 },
-  failed: { gap: space[4], marginTop: space[6] },
+  failed: { marginTop: space[6] },
   problem: { marginTop: space[3] },
   again: { alignItems: 'center', marginTop: 27 },
 });

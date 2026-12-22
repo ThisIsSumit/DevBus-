@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
 
+import { Text, TextInput } from '@/components/ui/Text';
 import { colors, radii, type } from '@/theme/tokens';
 
 import { formatPhone, toDigits } from '../phoneNumber';
@@ -14,17 +16,18 @@ type PhoneFieldProps = {
 };
 
 export function PhoneField({ digits, onChange, onSubmit, invalid }: PhoneFieldProps) {
+  const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
   const borderColor = invalid ? colors.signal : focused ? colors.pine : colors.control;
 
   return (
     <View style={[styles.field, { borderColor }]}>
-      <View accessible accessibilityLabel="India, plus 91" style={styles.prefix}>
+      <View accessible accessibilityLabel={t('auth.prefix')} style={styles.prefix}>
         <Text style={styles.prefixText}>+91</Text>
       </View>
       <TextInput
         autoFocus
-        accessibilityLabel="Mobile number, 10 digits"
+        accessibilityLabel={t('auth.number')}
         autoComplete="tel-national"
         textContentType="telephoneNumber"
         keyboardType="number-pad"

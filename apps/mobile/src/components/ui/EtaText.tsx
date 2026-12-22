@@ -1,9 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { RollingNumber } from '@/components/motion';
 import { typeFor } from '@/theme/hindi';
 import { colors, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 type EtaTextProps =
   /** clock is the arrival time, "09:42". */

@@ -1,5 +1,5 @@
 import type { LiveBus, Route, Stop } from '@devbus/shared';
-import { useImperativeHandle, useRef, type Ref } from 'react';
+import { memo, useImperativeHandle, useRef, type Ref } from 'react';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import type MapView from 'react-native-maps';
 import { Marker, Polyline } from 'react-native-maps';
@@ -91,14 +91,15 @@ export function LiveMap({
           bus={bus}
           route={route}
           accessibilityLabel={label}
-          onPress={() => onPressBus(bus)}
+          onPress={onPressBus}
         />
       ))}
     </BaseMap>
   );
 }
 
-function StopOnMap({ stop, label, yours }: LiveMapProps['stops'][number]) {
+/** Its picture is kept, so it is drawn again only when its stop or label changes. */
+const StopOnMap = memo(function StopOnMap({ stop, label, yours }: LiveMapProps['stops'][number]) {
   return (
     <>
       <Marker
@@ -123,9 +124,10 @@ function StopOnMap({ stop, label, yours }: LiveMapProps['stops'][number]) {
       </Marker>
     </>
   );
-}
+});
 
-function RouteLines({ route, line }: { route: Route; line: LineStyle }) {
+/** The whole shape goes to the map again only when the route or its style changes. */
+const RouteLines = memo(function RouteLines({ route, line }: { route: Route; line: LineStyle }) {
   const coordinates = route.shape.map(toLatLng);
   return (
     <>
@@ -143,7 +145,7 @@ function RouteLines({ route, line }: { route: Route; line: LineStyle }) {
       )}
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   stopLabel: { paddingLeft: STOP_LABEL_OFFSET },

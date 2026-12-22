@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptics } from '@/lib/haptics';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
 
 import { Icon, type IconName } from './Icon';
+import { Text } from './Text';
 
 const tabs = [
   { key: 'map', icon: 'map' },
@@ -35,7 +37,10 @@ export function TabBar({ active, onSelect }: TabBarProps) {
             key={key}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            onPress={() => onSelect(key)}
+            onPress={() => {
+              if (!selected) haptics.selection();
+              onSelect(key);
+            }}
             style={styles.tab}
           >
             <Icon name={icon} color={color} />

@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAppActive } from '@/hooks/useAppActive';
+import { useConnectivity } from '@/lib/connectivity';
 import { useLanguage } from '@/i18n';
 
 import { refreshAccess, useAlertAccess } from '../access';
@@ -48,11 +49,13 @@ export function AlertCenter() {
   // The server needs the phone's push token, and the language for the words of each push.
   const language = useLanguage();
   const notifications = useAlertAccess((access) => access.notifications);
+  // Also once the network is back: alerts set or removed without it.
+  const online = useConnectivity(({ online: reached }) => reached);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !online) return;
     uploadWaiting();
     if (notifications) void registerPush(language);
-  }, [active, language, notifications]);
+  }, [active, language, notifications, online]);
 
   return (
     <>

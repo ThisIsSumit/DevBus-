@@ -1,7 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
 
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, space, type } from '@/theme/tokens';
+
+import { Text } from './Text';
 
 /** Diameter of the dot, and the gap before its label. */
 const DOT = 28;
@@ -17,8 +20,9 @@ type StopMarkerProps = {
 
 /** The sky "you" dot, with a label such as "You · Bus Stand" to its right. */
 export function StopMarker({ label, color = 'sky', size = DOT }: StopMarkerProps) {
+  const { t } = useTranslation();
   return (
-    <View accessible accessibilityLabel={label ?? 'Your stop'} style={styles.marker}>
+    <View accessible accessibilityLabel={label ?? t('home.yourStop')} style={styles.marker}>
       <View style={[styles.dot, { width: size, height: size, backgroundColor: colors[color] }]} />
       {label ? <StopLabel label={label} /> : null}
     </View>

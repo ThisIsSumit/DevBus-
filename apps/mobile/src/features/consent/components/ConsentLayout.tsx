@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, LanguageToggle } from '@/components/ui';
+import { Text, useTextScale } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, minTouchTarget, space, type } from '@/theme/tokens';
 
@@ -39,7 +40,8 @@ export function ConsentLayout({
   secondary,
 }: ConsentLayoutProps) {
   const insets = useSafeAreaInsets();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const fontScale = useTextScale();
   const footerBottom = Math.max(insets.bottom + space[2], FOOTER_BOTTOM);
 
   // Every promise should be in view before the button is tapped, so the illustration gives way.

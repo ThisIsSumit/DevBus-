@@ -4,16 +4,17 @@ import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-ro
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PulseRing } from '@/components/motion';
 import { Button } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { NoTrip } from '@/features/bus/components/NoTrip';
 import { useTrip } from '@/features/bus/hooks/useTrip';
+import { destinationOf, stopsOnTrip } from '@/features/bus/trip';
 import { useRoutes } from '@/features/tracking/hooks/useTransit';
 import type { ShareParams } from '@/hooks/useReturnToBus';
-import { destinationOf, stopsOnTrip } from '@/features/bus/trip';
 import { useLanguage } from '@/i18n';
 import { hasConsent } from '@/lib/consent';
 import { formatClock } from '@/lib/time';

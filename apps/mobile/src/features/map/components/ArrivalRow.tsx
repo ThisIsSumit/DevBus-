@@ -1,8 +1,11 @@
 import type { LiveBus } from '@devbus/shared';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { View, type HostInstance } from 'react-native';
 
 import { EtaText, ListRow } from '@/components/ui';
 import { reportBadges } from '@/features/report/badges';
+import { setCardOrigin } from '@/features/bus/cardOrigin';
 import { canBoard } from '@/features/sharing/board';
 import { isLowConfidence, type Arrival } from '@/features/tracking/arrivals';
 import { minutesSilent } from '@/features/tracking/silence';
@@ -25,6 +28,7 @@ export function ArrivalRow({ arrival, now, onPressBus, onPressScheduled }: Arriv
   const { time, bus } = arrival;
   const title = headingText(arrival.heading);
   const clock = formatClock(time);
+  const row = useRef<HostInstance>(null);
 
   if (!bus) {
     const today = indiaDate(time) === indiaDate(now);
@@ -51,39 +55,50 @@ export function ArrivalRow({ arrival, now, onPressBus, onPressScheduled }: Arriv
   }
 
   const { sharers, updatedAt } = bus.position;
+  // The live bus card grows out of this row: see RisingCard.
+  const open = () => {
+    const box = row.current;
+    if (!box) return onPressBus(bus);
+    box.measureInWindow((x, y, width, height) => {
+      setCardOrigin({ x, y, width, height });
+      onPressBus(bus);
+    });
+  };
   const silent = minutesSilent(updatedAt, now);
   const low = isLowConfidence(bus) || silent > 0;
   return (
-    <ListRow
-      variant="card"
-      icon="bus"
-      tone={low ? 'lowConfidence' : 'live'}
-      live={!low}
-      title={title}
-      subtitle={
-        silent > 0
-          ? t('bus.stale', { n: silent })
-          : t('home.live', {
-              riders: sharers === 1 ? t('home.oneRider') : t('home.riders', { n: sharers }),
-              state: low
-                ? t('home.lowConfidence')
-                : t(bus.status === 'delayed' ? 'home.late' : 'home.onTime'),
-            })
-      }
-      notes={reportBadges(t, bus).map(({ kind, label }) => ({
-        label,
-        alert: kind === 'breakdown',
-      }))}
-      right={
-        <EtaText
-          // The list reuses rows: a new bus must not roll on from the last one's minutes.
-          key={arrival.key}
-          variant={low ? 'lowConfidence' : 'live'}
-          minutes={minutesUntil(time, now)}
-          clock={clock}
-        />
-      }
-      onPress={() => onPressBus(bus)}
-    />
+    <View ref={row} collapsable={false}>
+      <ListRow
+        variant="card"
+        icon="bus"
+        tone={low ? 'lowConfidence' : 'live'}
+        live={!low}
+        title={title}
+        subtitle={
+          silent > 0
+            ? t('bus.stale', { n: silent })
+            : t('home.live', {
+                riders: sharers === 1 ? t('home.oneRider') : t('home.riders', { n: sharers }),
+                state: low
+                  ? t('home.lowConfidence')
+                  : t(bus.status === 'delayed' ? 'home.late' : 'home.onTime'),
+              })
+        }
+        notes={reportBadges(t, bus).map(({ kind, label }) => ({
+          label,
+          alert: kind === 'breakdown',
+        }))}
+        right={
+          <EtaText
+            // The list reuses rows: a new bus must not roll on from the last one's minutes.
+            key={arrival.key}
+            variant={low ? 'lowConfidence' : 'live'}
+            minutes={minutesUntil(time, now)}
+            clock={clock}
+          />
+        }
+        onPress={open}
+      />
+    </View>
   );
 }

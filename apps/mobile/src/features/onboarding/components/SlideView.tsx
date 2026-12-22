@@ -1,8 +1,12 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { FadeRise } from '@/components/motion';
+import { Text } from '@/components/ui/Text';
+import { useLanguage } from '@/i18n';
+import { typeFor } from '@/theme/hindi';
 import { durations } from '@/theme/motion';
-import { colors, space, type } from '@/theme/tokens';
+import { colors, fonts, space, type } from '@/theme/tokens';
 
 import type { Slide } from '../slides';
 import { SCENE } from './scene';
@@ -19,7 +23,14 @@ type SlideViewProps = {
 };
 
 export function SlideView({ slide, width, scale, playing, current }: SlideViewProps) {
-  const { Scene, title, body, bodyWidth, hindi } = slide;
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const { Scene, key, bodyWidth } = slide;
+  const title = t(`onboarding.${key}.title`);
+  const body = t(`onboarding.${key}.body`);
+  // The short line under the body is in the other language: Hindi under English, as in the PNG.
+  const other = language === 'hi' ? 'en' : 'hi';
+  const accent = t(`onboarding.${key}.accent`, { lng: other });
   return (
     <View
       accessibilityElementsHidden={!current}
@@ -45,15 +56,18 @@ export function SlideView({ slide, width, scale, playing, current }: SlideViewPr
         {playing ? (
           <View style={styles.text}>
             <FadeRise delay={durations.stagger}>
-              <Text accessibilityRole="header" style={styles.title}>
+              <Text accessibilityRole="header" style={[typeFor(type.display, title), styles.title]}>
                 {title}
               </Text>
             </FadeRise>
-            <FadeRise delay={durations.stagger * 2} style={[styles.body, { maxWidth: bodyWidth }]}>
-              <Text style={styles.bodyText}>{body}</Text>
+            <FadeRise
+              delay={durations.stagger * 2}
+              style={[styles.body, language === 'en' && { maxWidth: bodyWidth }]}
+            >
+              <Text style={[typeFor(type.lead, body), styles.bodyText]}>{body}</Text>
             </FadeRise>
-            <FadeRise delay={durations.stagger * 3} style={styles.hindi}>
-              <Text style={styles.hindiText}>{hindi}</Text>
+            <FadeRise delay={durations.stagger * 3} style={styles.accent}>
+              <Text style={other === 'hi' ? styles.hindiText : styles.englishText}>{accent}</Text>
             </FadeRise>
           </View>
         ) : null}
@@ -66,9 +80,10 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingTop: 15, paddingBottom: space[4] },
   scene: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   text: { marginTop: 23, paddingHorizontal: 28 },
-  title: { ...type.display, color: colors.ink },
+  title: { color: colors.ink },
   body: { marginTop: 10 },
-  bodyText: { ...type.lead, color: colors.soft },
-  hindi: { marginTop: 8 },
+  bodyText: { color: colors.soft },
+  accent: { marginTop: 8 },
   hindiText: { ...type.hindiLead, color: colors.pine },
+  englishText: { ...type.hindiLead, fontFamily: fonts.semiBold, color: colors.pine },
 });

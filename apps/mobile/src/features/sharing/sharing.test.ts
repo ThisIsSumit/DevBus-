@@ -32,6 +32,7 @@ const world = vi.hoisted(() => ({
 vi.mock('../../lib/mmkv', () => ({
   storage: {
     getString: (key: string) => world.settings.get(key),
+    getBoolean: () => undefined,
     set: (key: string, value: string) => void world.settings.set(key, value),
   },
 }));
@@ -50,7 +51,10 @@ vi.mock('expo-location', () => ({
   startLocationUpdatesAsync: async () => void (world.gpsOn = true),
   stopLocationUpdatesAsync: async () => void (world.gpsOn = false),
 }));
-vi.mock('expo-battery', () => ({ getBatteryLevelAsync: async () => 0.5 }));
+vi.mock('expo-battery', () => ({
+  getBatteryLevelAsync: async () => 0.5,
+  isLowPowerModeEnabledAsync: async () => false,
+}));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('react-native', () => ({
   AppState: {

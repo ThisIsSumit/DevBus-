@@ -84,6 +84,12 @@ export async function goOnDuty(route: Route): Promise<DutyProblem | undefined> {
   return problem;
 }
 
+/** The route of a conductor on duty now. */
+export const onDutyRoute = () => {
+  const duty = readDuty();
+  return duty?.onDuty ? duty.routeId : undefined;
+};
+
 /** Ends the trip a conductor is sharing, and turns the GPS off. */
 export async function goOffDuty(routeId: string) {
   saveDuty({ routeId, onDuty: false });

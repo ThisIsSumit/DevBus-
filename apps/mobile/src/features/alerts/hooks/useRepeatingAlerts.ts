@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { alertsService } from '../api';
 
-const KEY = ['repeatingAlerts'];
+export const REPEATING_KEY = ['repeatingAlerts'];
+const KEY = REPEATING_KEY;
 const NONE: RepeatingAlert[] = [];
 
 export function useRepeatingAlerts() {

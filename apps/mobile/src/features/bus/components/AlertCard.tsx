@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, Switch } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { askToNotify } from '@/features/alerts/access';
 import { DEFAULT_MINUTES } from '@/features/alerts/savedAlert';
 import { removeTripAlert, setTripAlert, useTripAlert } from '@/features/alerts/tripAlerts';

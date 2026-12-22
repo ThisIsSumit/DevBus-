@@ -4,18 +4,19 @@ import {
   dateOf,
   DAY_MS,
   route as routeSchema,
+  runsAround,
   timetableAt,
   usualDelayS,
   type Route,
   type RouteLive,
   type ScheduledRun,
+  type Timetable,
 } from '@devbus/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 
 import { HttpError } from '../../errors';
-import { runsAround } from '../stops/timetable';
 
 import { coveredRuns, readLiveBuses, runKey } from './live';
 
@@ -23,6 +24,29 @@ const { routes, routeStops, scheduledTrips, stops } = schema;
 
 /** All active routes, with their shapes and stops. Those with the most buses come first. */
 export const listRoutes = (db: Db) => readRoutes(db);
+
+/**
+ * Every departure of the active routes, with its usual delay: the phone keeps it, to show the
+ * timetable's buses without a network.
+ */
+export async function getTimetable(db: Db): Promise<Timetable> {
+  const rows = await db
+    .select({
+      id: scheduledTrips.id,
+      routeId: scheduledTrips.routeId,
+      direction: scheduledTrips.direction,
+      departTime: scheduledTrips.departTime,
+      daysOfWeek: scheduledTrips.daysOfWeek,
+      operatorNote: scheduledTrips.operatorNote,
+      typicalDelayS: scheduledTrips.typicalDelayS,
+      delaySamples: scheduledTrips.delaySamples,
+    })
+    .from(scheduledTrips)
+    .innerJoin(routes, and(eq(routes.id, scheduledTrips.routeId), eq(routes.active, true)))
+    .orderBy(asc(scheduledTrips.routeId), asc(scheduledTrips.departTime));
+  // "08:30:00" in the database.
+  return { departures: rows.map((row) => ({ ...row, departTime: row.departTime.slice(0, 5) })) };
+}
 
 /** One route with its shape and stops. */
 export async function getRoute(db: Db, routeId: string) {

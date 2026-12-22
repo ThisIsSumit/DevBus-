@@ -67,8 +67,10 @@ PostgreSQL with PostGIS holds routes, trips and history; Redis holds everything 
 | POST /auth/otp, POST /auth/verify | Phone OTP sign-in, returns JWT + refresh token |
 | POST /auth/refresh | New JWT and new refresh token for the old one |
 | DELETE /me | Delete the account and all its location points |
+| GET /me/export | Everything kept about the rider, as a JSON file: account, phones (no push tokens), sign-ins (no token hashes), rides, buses watched, alerts, reports, flags, conductor verification and location points. 5 an hour |
 | GET /routes, GET /routes/{id} | Routes with shape and stops |
 | GET /stops/nearby?lat&lng | Stops within 2 km |
+| GET /timetable | Every departure of the active routes with its usual delay, for the phone to keep |
 | GET /routes/{id}/live | Live buses and the timetable's runs nobody shares, in the order they leave, each with a time at every stop and its confidence |
 | GET /stops/{id}/arrivals | Next buses at a stop in 24 hours, live and scheduled together, soonest first |
 | POST /trips/join | Join a trip as rider or conductor (route, departure, or auto-detect) |
@@ -161,6 +163,47 @@ Four algorithms make the app trustworthy; each starts simple for the pilot and h
 - Streak: days in a row, India time, with a trip shared, up to today; a day without one yet keeps the streak of yesterday until it ends.
 - Badges: First ride (1 trip), Monsoon rider (a trip in July to September), Hill climber (10 trips), 50 trips. They stay once earned.
 - The app celebrates on the Me tab only once the server has counted the trip that just ended: the hero card pops in, the numbers count up, today's dot pops, and each badge the trip earned pops in with a buzz.
+
+**Offline**
+
+- The phone keeps routes, their stops and the timetable (GET /timetable) in SQLite (`transit.db`), each replaced whole by the next answer. Routes show from that copy at once when the app opens.
+- Offline means the server did not answer at all: a request that fails with no response, or a socket that cannot connect. Any answer, even an error, is online. While offline the app asks `/health` every 10 seconds, and TanStack Query pauses its queries and asks again once the server is back.
+- Without the server, a stop's scheduled buses come from the timetable on the phone, worked out as the server does (`timetableAtStop` in `packages/shared`), once a minute. They are labelled scheduled. The phone cannot tell which of them someone shares or which were cancelled, so it lists them all.
+- A banner slides down below the status bar while offline (“No signal · times from the timetable”). Every screen places its content below it, through the safe-area inset, so it covers nothing.
+- Reports made offline wait in SQLite (`reports.db`) and go out, oldest first, once the server answers; one that waited over 20 minutes is dropped, and one the server turns down is not sent again. Trip alerts are saved on the phone first, as before; those set or removed offline reach the server once it is back.
+- Back online, each route's live buses are asked for again before the updates heard meanwhile are shown, and a bus whose last update is more than a minute old is put at its new place instead of gliding there.
+
+**Languages**
+
+- Every text the app shows is in `apps/mobile/src/i18n/en.json` and `hi.json`. A test fails if the two files differ in shape, blanks or bold parts, if a Hindi text is left in English, or if a screen shows a string that is not in them (dev-only screens aside).
+- The EN / हिंदी toggle on the consent screen and in settings changes every text at once and is kept in MMKV (`language`); the server gets it with the push token, so pushes and Android channel names follow it.
+- In Hindi, stops and towns show `name_hi`. Text is set with `typeFor`, which puts Devanagari in Noto Sans Devanagari with lines at least 1.45 times the font size, so marks above and below are not cut off. Digits and the DevBus name stay in their Latin fonts.
+- The splash and onboarding show both languages by design: the second line is the other language.
+
+**Accessibility**
+
+- Every icon-only button needs an `accessibilityLabel` (IconButton does not type-check without one). Tabs, segments, filter chips and the language toggle are read as tabs, radio buttons or switches with their state.
+- Arrival times are spoken by one announcer for the app (`lib/announcer.ts`): at most once a minute, and only the newest text. The live bus countdown and the arrival alert use it; the first time on screen is left to the screen reader, which reads it as the view comes into focus.
+- Text grows with the phone's font size up to 1.3 times (`components/ui/Text.tsx`, which every screen imports instead of React Native's). A test fails if a screen imports `Text` from react-native. The 64 pt countdown and the ring on the alert stay at their size, as larger they would no longer fit.
+- An open sheet hides the screen behind it from screen readers, and a sheet or dialog moves focus to its title when it opens.
+- A test checks every text colour against the backgrounds it is used on: 4.5:1 for text, 3:1 for marks. `skyText` is the darker blue for text; icons and pins stay `sky`.
+
+**Settings** (`features/settings`)
+
+- Opened from the sun button on the Me tab. Language; notifications and, on Android, alarms on the minute, each with a button to allow them when off; battery saver; download my data; consent history; delete my account (signed in only); version and open-source licences.
+- Battery saver: while sharing, the GPS reports every 40 s instead of 20 s. It is on too when the phone saves battery. Changing it restarts a running GPS.
+- Download my data saves one JSON file, in a folder the rider picks: GET /me/export if signed in, and what only the phone keeps (language, battery saver, consent history, trip alerts, saved routes, recent searches).
+- Delete my account needs the network. Sharing and duty end first, then DELETE /me, then the session, trip alerts, waiting reports and points, and the rider's own MMKV keys go. The language and other settings stay.
+- Each time the rider agrees to the consent screen it is added to `consentHistory` in MMKV, on the phone only.
+- `pnpm --filter @devbus/mobile licences` rebuilds `licences.json` from the packages the app ships with, without local paths or e-mail addresses.
+
+**Loading, empty and errors**
+
+- While a screen's data loads it shows a skeleton of its own layout (`components/ui/Skeleton.tsx`): Home, Routes, Me, the live bus card and the conductor's day. It breathes slowly, stays still with Reduce Motion on, and is read out once as "Loading".
+- An empty list or a failed load shows `StateMessage`: what happened and one button to do something about it, such as Try again. A failed load is read out at once.
+- Routes, Alerts and Me refresh when pulled down: their queries are fetched again, with a tick of the phone.
+- Screens slide in; with Reduce Motion on they fade. Tapping a bus at your stop on Home grows the live bus card out of its row (`cardOrigin.ts`, `RisingCard`), with the sheet spring; the screen itself only fades in.
+- Every route file but Splash and Home loads its screen the first time it opens (`lazyScreen`). Measurements and how to take them: [performance.md](performance.md).
 
 **7. Alerts**
 

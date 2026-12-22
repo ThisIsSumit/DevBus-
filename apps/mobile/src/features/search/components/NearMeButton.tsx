@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable, usePressScale } from '@/components/motion';
 import { Button, Icon } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { typeFor } from '@/theme/hindi';
 import { colors, minTouchTarget, space, type } from '@/theme/tokens';
 
@@ -68,7 +69,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11.5,
   },
-  label: { color: colors.sky },
+  label: { color: colors.skyText },
   problem: { gap: space[3], paddingBottom: space[4] },
   problemText: { color: colors.soft },
   settings: { alignSelf: 'flex-start' },

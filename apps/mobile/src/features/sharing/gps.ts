@@ -1,3 +1,4 @@
+import { isLowPowerModeEnabledAsync } from 'expo-battery';
 import {
   Accuracy,
   enableNetworkProviderAsync,
@@ -10,12 +11,11 @@ import {
 } from 'expo-location';
 
 import { colors } from '../../theme/tokens';
+import { fixEveryMs, useBatterySaver } from '../settings/batterySaver';
 
 import type { Fix } from './fixes';
 
 export const GPS_TASK = 'share-bus-location';
-
-const FIX_EVERY_MS = 20_000;
 
 export type GpsProblem = 'notAllowed' | 'notPrecise' | 'gpsOff';
 
@@ -40,9 +40,10 @@ export type GpsNotice = { title: string; body: string };
  * again while it runs, it only changes the notification.
  */
 export async function startGps(notice: GpsNotice) {
+  const phoneSaving = await isLowPowerModeEnabledAsync().catch(() => false);
   await startLocationUpdatesAsync(GPS_TASK, {
     accuracy: Accuracy.High,
-    timeInterval: FIX_EVERY_MS,
+    timeInterval: fixEveryMs(useBatterySaver.getState().on, phoneSaving),
     // Android would wait for both the time and the distance. The rule of 50 m is in fixes.ts.
     distanceInterval: 0,
     foregroundService: {

@@ -5,6 +5,7 @@ import { parse } from '../../errors';
 import { signedIn } from '../../plugins/auth';
 import type { SmsProvider } from '../../sms';
 
+import { exportData } from './export';
 import { authService } from './service';
 
 type Options = { phoneSalt: string; sms: SmsProvider };
@@ -25,6 +26,15 @@ export const authRoutes: FastifyPluginAsync<Options> = async (app, options) => {
   app.post('/auth/refresh', async (request) =>
     auth.refresh(parse(refreshBody, request.body).refreshToken),
   );
+
+  // It reads every table, so a few a day is plenty.
+  const exportLimit = { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } };
+  app.get('/me/export', { onRequest: signedIn, ...exportLimit }, async (request, reply) => {
+    const data = await exportData(app.db, request.user.sub);
+    return reply
+      .header('content-disposition', 'attachment; filename="devbus-data.json"')
+      .send(data);
+  });
 
   app.delete('/me', { onRequest: signedIn }, async (request, reply) => {
     await auth.deleteAccount(request.user.sub);

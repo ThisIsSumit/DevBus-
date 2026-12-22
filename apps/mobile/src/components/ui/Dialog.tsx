@@ -1,9 +1,12 @@
-import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { Modal, Pressable, StyleSheet, View, type HostInstance } from 'react-native';
 
 import { PopIn } from '@/components/motion';
 import { typeFor } from '@/theme/hindi';
 import { colors, radii, space, type } from '@/theme/tokens';
+
+import { useFocusWhenShown } from './ScreenReaderLayer';
+import { Text } from './Text';
 
 type DialogCardProps = {
   title: string;
@@ -46,11 +49,21 @@ export function Dialog({ visible, onClose, ...card }: DialogProps) {
 
 /** The card by itself, for a dialog with more on screen than the card. */
 export function DialogCard({ title, message, media, children, actions }: DialogCardProps) {
+  const titleRef = useRef<HostInstance>(null);
+  // Read from the title down: message, what is under it, then the buttons.
+  useFocusWhenShown(titleRef);
   return (
     <View accessibilityViewIsModal style={styles.card}>
-      {media}
+      {/* A picture of what the title says, so screen readers skip it. */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {media}
+      </View>
       <View style={styles.text}>
-        <Text accessibilityRole="header" style={[typeFor(type.headline, title), styles.title]}>
+        <Text
+          ref={titleRef}
+          accessibilityRole="header"
+          style={[typeFor(type.headline, title), styles.title]}
+        >
           {title}
         </Text>
         {message ? (

@@ -1,26 +1,24 @@
 import type { Impact } from '@devbus/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PopIn } from '@/components/motion';
-import {
-  BottomSheet,
-  Button,
-  IconButton,
-  LanguageToggle,
-  type BottomSheetHandle,
-} from '@/components/ui';
+import { Button, IconButton } from '@/components/ui';
+import { refreshControl } from '@/components/ui/refreshControl';
+import { StateMessage } from '@/components/ui/StateMessage';
+import { Text } from '@/components/ui/Text';
 import { useRoutes } from '@/features/tracking/hooks/useTransit';
 import { useNow } from '@/hooks/useNow';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
 
 import { BadgeGrid } from '../components/BadgeGrid';
 import { ConductorRow } from '../components/ConductorRow';
 import { Confetti } from '../components/Confetti';
+import { ImpactBones } from '../components/ImpactBones';
 import { StatTile } from '../components/StatTile';
 import { TripCompleteCard } from '../components/TripCompleteCard';
 import { WeekCard } from '../components/WeekCard';
@@ -35,17 +33,19 @@ export function ImpactScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const settings = useRef<BottomSheetHandle>(null);
   /** When a trip was just ended: another value for each one, so each is celebrated once. */
   const { finished } = useLocalSearchParams<{ finished?: string }>();
   const { data, isError, refetch } = useImpact();
 
   const title = t('impact.title');
-  const failed = t('impact.failed');
+  const pull = usePullToRefresh(() => refetch());
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + HEADER_TOP }]}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + HEADER_TOP }]}
+        refreshControl={refreshControl({ ...pull, offset: insets.top })}
+      >
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[typeFor(type.title, title), styles.ink]}>
             {title}
@@ -54,7 +54,7 @@ export function ImpactScreen() {
             icon="sun"
             variant="outlined"
             accessibilityLabel={t('impact.settings')}
-            onPress={() => settings.current?.open()}
+            onPress={() => router.push('/settings')}
           />
         </View>
 
@@ -62,11 +62,17 @@ export function ImpactScreen() {
           // A new key plays the entrances again.
           <Summary key={finished} impact={data} finished={finished !== undefined} />
         ) : isError ? (
-          <View style={styles.failed}>
-            <Text style={[typeFor(type.message, failed), styles.soft]}>{failed}</Text>
-            <Button label={t('bus.retry')} size={54} onPress={() => void refetch()} />
-          </View>
-        ) : null}
+          <StateMessage
+            icon="people"
+            tone="problem"
+            title={t('impact.failedTitle')}
+            detail={t('state.checkConnection')}
+            action={{ label: t('bus.retry'), onPress: () => void refetch() }}
+            style={styles.failed}
+          />
+        ) : (
+          <ImpactBones />
+        )}
 
         <View style={styles.conductor}>
           <ConductorRow onPress={() => router.push('/conductor')} />
@@ -81,15 +87,6 @@ export function ImpactScreen() {
       </ScrollView>
 
       {finished && data ? <Confetti key={finished} top={insets.top + BURST} /> : null}
-
-      <BottomSheet ref={settings} title={t('impact.settings')}>
-        <View style={styles.setting}>
-          <Text style={[typeFor(type.item, t('impact.language')), styles.ink]}>
-            {t('impact.language')}
-          </Text>
-          <LanguageToggle />
-        </View>
-      </BottomSheet>
     </View>
   );
 }
@@ -134,11 +131,5 @@ const styles = StyleSheet.create({
   badges: { marginTop: 14, marginBottom: 11, color: colors.ink },
   conductor: { marginTop: 14 },
   back: { minHeight: 50, marginTop: 14 },
-  failed: { gap: space[4], marginTop: space[6] },
-  setting: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: space[2],
-  },
+  failed: { paddingTop: 48 },
 });

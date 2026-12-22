@@ -1,5 +1,5 @@
 import type { LiveBus, Route } from '@devbus/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { Circle, Marker } from 'react-native-maps';
@@ -34,6 +34,11 @@ const BELOW = { x: 0.5, y: 0 };
 const FADED = 0.45;
 const CHECK_SILENCE_MS = 5000;
 const SECOND = 1000;
+/**
+ * A longer gap between two updates, as after a stretch without signal, would turn the glide into a
+ * race across the map: the bus is put at its new place instead, and drives on from there.
+ */
+const GLIDES_WITHIN_MS = 60_000;
 /** When a bus slowed down more than it seemed, it waits for its new place up to this far ahead. */
 const WAITS_WITHIN_M = 300;
 const PIXELS = PixelRatio.get();
@@ -54,23 +59,31 @@ type GlidingBusProps = {
   route: Route;
   accessibilityLabel: string;
   size?: number;
-  onPress?: () => void;
+  onPress?: (bus: LiveBus) => void;
 };
+
+/**
+ * Redrawn only when its own bus moved or changed how it looks: an update of one bus, or the clock
+ * of the screen, leaves the others alone. Taps always reach the latest onPress.
+ */
+const sameBus = (before: GlidingBusProps, after: GlidingBusProps) =>
+  before.bus.position === after.bus.position &&
+  before.bus.direction === after.bus.direction &&
+  before.route === after.route &&
+  before.accessibilityLabel === after.accessibilityLabel &&
+  before.size === after.size;
 
 /**
  * Between updates the distance along the route glides, not the coordinates, so the bus follows
  * every bend of the road. It catches up with each update, then drives on at its own speed until the
  * next one is due, so it is never far behind the real bus. It never drives backwards for that.
- * After a minute without an update it fades, and says when it was last seen.
+ * After a minute without an update it fades, and says when it was last seen. The first update after
+ * such a gap puts it at its new place without a glide.
  * Use `busKey` as its key.
  */
-export function GlidingBus({
-  bus,
-  route,
-  accessibilityLabel,
-  size = 34,
-  onPress,
-}: GlidingBusProps) {
+export const GlidingBus = memo(GlidingBusMarker, sameBus);
+
+function GlidingBusMarker({ bus, route, accessibilityLabel, size = 34, onPress }: GlidingBusProps) {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const { scale } = useMapMotion();
@@ -78,9 +91,14 @@ export function GlidingBus({
   const silent = minutesSilent(updatedAt, useNow(CHECK_SILENCE_MS));
   const opacity = useSharedValue(silent > 0 ? FADED : 1);
   const distance = useSharedValue(distanceAlong);
+  const lastUpdate = useRef(Date.parse(updatedAt));
   // Only where it first appears: from then on the animated props place it.
   const [start] = useState({ latitude: lat, longitude: lng });
   const low = isLowConfidence(bus);
+  const press = useRef(onPress);
+  useEffect(() => {
+    press.current = onPress;
+  });
 
   const track = useMemo(
     () => ({
@@ -94,6 +112,9 @@ export function GlidingBus({
   const { speed } = bus.position;
   const { direction } = bus;
   useEffect(() => {
+    const updated = Date.parse(updatedAt);
+    const resumed = updated - lastUpdate.current > GLIDES_WITHIN_MS;
+    lastUpdate.current = updated;
     // Without motion the bus is only shown where it was reported.
     if (reduceMotion) return distance.set(distanceAlong);
     const age = (Date.now() - Date.parse(updatedAt)) / SECOND;
@@ -104,7 +125,9 @@ export function GlidingBus({
     const ahead = (a: number, b: number) => (a - b) * (direction === 'outbound' ? 1 : -1);
     const linear = (duration: number) => ({ duration, easing: easings.glide });
 
-    const shown = distance.get();
+    // Each glide starts from where the bus is drawn, so it is put there first.
+    if (resumed) distance.set(at(age));
+    const shown = resumed ? at(age) : distance.get();
     const caughtUpAt = age + durations.glide / SECOND;
     const caughtUp = at(caughtUpAt);
     const waits = ahead(caughtUp, shown) < 0 && ahead(caughtUp, shown) > -WAITS_WITHIN_M;
@@ -160,7 +183,7 @@ export function GlidingBus({
         zIndex={3}
         // Every redraw makes a new picture of the view, too slow to do for long.
         tracksViewChanges={!drawn}
-        onPress={onPress}
+        onPress={() => press.current?.(bus)}
       >
         <View collapsable={false} style={styles.area}>
           <BusMarker

@@ -1,6 +1,7 @@
 import { schema, type Db } from '@devbus/db';
 import {
   confidenceOf,
+  nextArrivals,
   type NearbyQuery,
   type NearbyStop,
   type StopArrival,
@@ -11,8 +12,6 @@ import type { Redis } from 'ioredis';
 
 import { HttpError } from '../../errors';
 import { coveredRuns, readLiveBuses, runKey } from '../routes/live';
-
-import { nextArrivals } from './timetable';
 
 const { routes, routeStops, scheduledTrips, stops } = schema;
 

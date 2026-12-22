@@ -1,6 +1,12 @@
 import type { ReportResult, ReportType } from '@devbus/shared';
 import type { TFunction } from 'i18next';
 
+/** The thank-you for a report that waits for a network: nobody can say yet whom it reaches. */
+export function laterMessage(t: TFunction, type: ReportType) {
+  // The phone stopped sharing that bus at once.
+  return type === 'wrong_bus' ? t('report.thanksWrongBus') : t('report.thanksLater');
+}
+
 /** What the thank-you says: who the report reaches, by how many people wait for the bus ahead. */
 export function thanksMessage(
   t: TFunction,

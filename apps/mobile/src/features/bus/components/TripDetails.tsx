@@ -1,7 +1,7 @@
 import type { LiveBus, Route } from '@devbus/shared';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import {
   InfoChip,
@@ -10,6 +10,7 @@ import {
   type BottomSheetHandle,
   type TimelineStop,
 } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { SetAlertSheet } from '@/features/alerts/components/SetAlertSheet';
 import { useHeadingText } from '@/features/map/hooks/useHeadingText';
 import { reportBadges } from '@/features/report/badges';

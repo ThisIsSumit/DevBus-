@@ -2,10 +2,11 @@ import type { Route } from '@devbus/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/ui';
+import { Text } from '@/components/ui/Text';
 import { useRoutes } from '@/features/tracking/hooks/useTransit';
 import { typeFor } from '@/theme/hindi';
 import { colors, space, type } from '@/theme/tokens';
